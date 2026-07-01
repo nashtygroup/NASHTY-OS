@@ -1,0 +1,14 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuth() { return request.auth != null; }
+    match /settings/{d}    { allow read, write: if isAuth(); }
+    match /bahan/{d}       { allow read, write: if isAuth(); }
+    match /subRecipes/{d}  { allow read, write: if isAuth(); }
+    match /recipes/{d}     { allow read, write: if isAuth(); }
+    match /menus/{d}       { allow read, write: if isAuth(); }
+    match /kategori/{d}    { allow read, write: if isAuth(); }
+    match /riwayatHarga/{d}{ allow read: if isAuth(); allow create: if isAuth(); allow update,delete: if false; }
+    match /inventoriLogs/{d}{ allow read, write: if isAuth(); }
+  }
+}

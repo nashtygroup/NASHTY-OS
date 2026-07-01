@@ -1,0 +1,30 @@
+testsprite_tests/tmp/
+node_modules/
+*.db-shm
+*.db-wal
+.playwright-mcp/
+.serena/memories/
+playwright-report/
+test-results/
+*.log
+migration-artifacts/
+.wrangler/
+deploy/
+Draft/
+crm/dist/
+cost/dist/
+ULTIMATE_NOTES.md
+
+# Environment files (SECURITY: Never commit secrets!)
+.env
+.env.local
+.env.production
+*.env.backup
+
+# Editor files
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db

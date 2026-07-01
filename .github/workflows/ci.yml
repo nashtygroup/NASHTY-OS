@@ -1,0 +1,54 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: node --test scripts/*test.mjs
+      - run: npm run build
+        env:
+          NASHTY_SUPABASE_URL: https://example.supabase.co
+          NASHTY_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+      - run: npm audit --omit=dev --audit-level=high
+  edge-functions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: >-
+          docker run --rm -v "$PWD:/app" -w /app denoland/deno:2.1.4
+          deno check --config supabase/functions/deno.json
+          supabase/functions/_shared/mod.ts
+          supabase/functions/staff-login/index.ts
+          supabase/functions/manager-approval/index.ts
+          supabase/functions/create-order/index.ts
+          supabase/functions/kds-transition/index.ts
+          supabase/functions/reverse-order/index.ts
+          supabase/functions/manage-shift/index.ts
+          supabase/functions/module-data/index.ts
+  database:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env: { POSTGRES_PASSWORD: test }
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s
+          --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: bash scripts/ci-db-test.sh
+        env:
+          DATABASE_URL: postgresql://postgres:test@127.0.0.1:5432/postgres

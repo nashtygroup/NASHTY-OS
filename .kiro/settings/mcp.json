@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "supabase": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@supabase/mcp-server-supabase"
+      ],
+      "env": {
+        "SUPABASE_ACCESS_TOKEN": "sbp_d1f492c7cd90f46eb6383afaf1539fbb414a108e",
+        "SUPABASE_URL": "https://oawpktqmwyjbsgmpziyx.supabase.co",
+        "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_JlA2gdfAq2j_bWJiREoWxQ_ehzCV8Wq",
+        "SUPABASE_SECRET_KEY": "sb_secret_jTbhQZ2qLc4iW_JhAJ7-Vg_T3WwlAn1"
+      }
+    }
+  }
+}

@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NASHTY OS - Launcher</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f85a00'/%3E%3Cpath d='M18 46V18h7l14 17V18h7v28h-7L25 29v17z' fill='white'/%3E%3C/svg%3E">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Inter:wght@400;500;600;700&display=swap');
+
+        :root {
+            --bg: #0B0F19;
+            --surface: rgba(21, 29, 45, .82);
+            --surface-2: rgba(30, 41, 59, .88);
+            --surface-3: rgba(51, 65, 85, .82);
+            --border: rgba(255, 255, 255, .10);
+            --border-strong: rgba(255, 255, 255, .16);
+            --text: #F8FAFC;
+            --muted: #CBD5E1;
+            --soft: #94A3B8;
+            --orange: #FF5A1F;
+            --orange-dark: #E04812;
+            --orange-soft: rgba(255, 90, 31, .12);
+            --danger: #F43F5E;
+            --danger-soft: rgba(244, 63, 94, .12);
+            --success: #10B981;
+            --success-soft: rgba(16, 185, 129, .12);
+            --font: 'Outfit', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: var(--font);
+            background:
+                radial-gradient(circle at top, rgba(255, 90, 31, .10), transparent 34rem),
+                var(--bg);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            color: var(--text);
+        }
+
+        .container {
+            width: 100%;
+            max-width: 480px;
+        }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border-strong);
+            border-top: 3px solid var(--orange);
+            border-radius: 8px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, .42);
+            padding: 32px;
+            backdrop-filter: blur(18px);
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 28px;
+        }
+
+        .logo h1 {
+            font-size: 28px;
+            font-weight: 900;
+            color: var(--text);
+            margin-bottom: 3px;
+            letter-spacing: 0;
+        }
+
+        .logo p {
+            color: var(--soft);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: .06em;
+            text-transform: uppercase;
+        }
+
+        .brand-mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 8px;
+            background: linear-gradient(135deg, var(--orange), var(--orange-dark));
+            color: white;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 900;
+            font-size: 24px;
+            box-shadow: 0 8px 26px rgba(228, 84, 12, .34);
+            flex: 0 0 auto;
+        }
+
+        .login-form {
+            display: block;
+        }
+
+        .launcher-buttons {
+            display: none;
+        }
+
+        .form-group {
+            margin-bottom: 20px;
+        }
+
+        label {
+            display: block;
+            font-size: 14px;
+            font-weight: 700;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+
+        input[type="email"],
+        input[type="password"],
+        select {
+            width: 100%;
+            padding: 12px 16px;
+            font-size: 15px;
+            color: var(--text);
+            background: var(--surface-2);
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        input::placeholder {
+            color: #64748B;
+        }
+
+        input[type="email"]:focus,
+        input[type="password"]:focus,
+        select:focus {
+            outline: none;
+            border-color: var(--orange);
+            box-shadow: 0 0 0 3px var(--orange-soft);
+        }
+
+        .btn {
+            width: 100%;
+            padding: 14px;
+            font-size: 16px;
+            font-weight: 600;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .btn-primary {
+            background: var(--orange);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 24px rgba(228, 84, 12, .28);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .btn-primary:disabled {
+            background: var(--surface-3);
+            color: var(--soft);
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .module-buttons {
+            display: grid;
+            gap: 12px;
+        }
+
+        .btn-module {
+            padding: 15px;
+            text-align: left;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            border: 1px solid var(--border);
+            background: var(--surface-2);
+            color: var(--text);
+        }
+
+        .btn-module:hover {
+            border-color: rgba(255, 90, 31, .42);
+            background: rgba(255, 90, 31, .08);
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, .24);
+        }
+
+        .btn-module .icon {
+            width: 42px;
+            height: 42px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            font-weight: 900;
+            letter-spacing: .03em;
+            flex-shrink: 0;
+            background: var(--orange-soft);
+            color: var(--orange);
+            border: 1px solid rgba(255, 90, 31, .24);
+        }
+
+        .btn-module .content {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .btn-module .title {
+            font-size: 16px;
+            font-weight: 800;
+            margin-bottom: 4px;
+            color: var(--text);
+        }
+
+        .btn-module .description {
+            font-size: 13px;
+            color: var(--soft);
+        }
+
+        .error-message {
+            background: var(--danger-soft);
+            color: #FDA4AF;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(244, 63, 94, .24);
+            margin-bottom: 16px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .success-message {
+            background: var(--success-soft);
+            color: #6EE7B7;
+            padding: 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(16, 185, 129, .24);
+            margin-bottom: 16px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .user-info {
+            padding: 16px;
+            background: rgba(255, 255, 255, .04);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            margin-bottom: 18px;
+        }
+
+        .user-info .name {
+            font-size: 18px;
+            font-weight: 800;
+            color: var(--text);
+            margin-bottom: 4px;
+        }
+
+        .user-info .role {
+            font-size: 14px;
+            color: var(--soft);
+        }
+
+        .logout-btn {
+            width: 100%;
+            padding: 12px;
+            margin-top: 16px;
+            background: transparent;
+            color: var(--muted);
+            border: 1px solid var(--border);
+        }
+
+        .logout-btn:hover {
+            background: rgba(255, 255, 255, .05);
+            border-color: var(--border-strong);
+        }
+
+        .loading {
+            display: inline-block;
+            width: 16px;
+            height: 16px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 0.6s linear infinite;
+            margin-left: 8px;
+            vertical-align: middle;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 480px) {
+            .card {
+                padding: 24px;
+            }
+
+            .logo h1 {
+                font-size: 26px;
+            }
+
+            .btn-module {
+                padding: 16px;
+            }
+
+            .btn-module .icon {
+                width: 40px;
+                height: 40px;
+                font-size: 10px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <div class="logo">
+                <div class="brand-mark" aria-hidden="true">N</div>
+                <div>
+                    <h1>NASHTY OS</h1>
+                    <p>Restaurant Management</p>
+                </div>
+            </div>
+
+            <!-- Login Form -->
+            <div class="login-form" id="loginForm">
+                <div class="error-message" id="errorMessage"></div>
+                
+                <form id="pinForm">
+                    <div class="form-group" id="terminalEmailGroup">
+                        <label for="terminalEmail">Terminal Email</label>
+                        <input type="email" id="terminalEmail" placeholder="terminal@restaurant.com" autocomplete="username">
+                    </div>
+                    <div class="form-group">
+                        <label for="outletSelect">Select Outlet</label>
+                        <select id="outletSelect" required>
+                            <option value="">Loading outlets...</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pinInput" id="credentialLabel">Enter PIN</label>
+                        <input 
+                            type="password" 
+                            id="pinInput" 
+                            placeholder="Enter your PIN"
+                            required
+                            autocomplete="off"
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary" id="loginBtn">
+                        Login
+                    </button>
+                </form>
+            </div>
+
+            <!-- Launcher Buttons (shown after login) -->
+            <div class="launcher-buttons" id="launcherButtons">
+                <div class="success-message" id="successMessage"></div>
+                
+                <div class="user-info" id="userInfo">
+                    <div class="name" id="userName">User Name</div>
+                    <div class="role" id="userRole">Role</div>
+                </div>
+
+                <div class="module-buttons">
+                    <button class="btn btn-module btn-pos" id="openPosBtn">
+                        <div class="icon">POS</div>
+                        <div class="content">
+                            <div class="title">Open POS</div>
+                            <div class="description">Point of Sale Terminal</div>
+                        </div>
+                    </button>
+
+                    <button class="btn btn-module btn-kds" id="openKdsBtn">
+                        <div class="icon">KDS</div>
+                        <div class="content">
+                            <div class="title">Open KDS</div>
+                            <div class="description">Kitchen Display System</div>
+                        </div>
+                    </button>
+
+                    <button class="btn btn-module btn-backoffice" id="openBackofficeBtn">
+                        <div class="icon">BO</div>
+                        <div class="content">
+                            <div class="title">Open Backoffice</div>
+                            <div class="description">Management & Reports</div>
+                        </div>
+                    </button>
+
+                    <button class="btn btn-module btn-crm" id="openCrmBtn">
+                        <div class="icon">CRM</div>
+                        <div class="content">
+                            <div class="title">Open CRM</div>
+                            <div class="description">Customer Relationship</div>
+                        </div>
+                    </button>
+
+                    <button class="btn btn-module btn-cost" id="openCostBtn">
+                        <div class="icon">CST</div>
+                        <div class="content">
+                            <div class="title">Open Cost</div>
+                            <div class="description">Cost Management</div>
+                        </div>
+                    </button>
+                </div>
+
+                <button class="btn logout-btn" id="logoutBtn">
+                    Logout
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/runtime-config.js"></script>
+    <script src="/nashty-cloud.js"></script>
+    <script>
+        // Configuration
+        const CLOUD = window.NashtyCloud?.enabled ? window.NashtyCloud : null;
+        const API_BASE_URL = CLOUD ? '' : window.NashtyConfig.getApiBaseUrl();
+        
+        // State
+        let authToken = null;
+        let currentUser = null;
+        let currentOutlet = null;
+
+        // DOM Elements
+        const loginForm = document.getElementById('loginForm');
+        const launcherButtons = document.getElementById('launcherButtons');
+        const pinForm = document.getElementById('pinForm');
+        const outletSelect = document.getElementById('outletSelect');
+        const pinInput = document.getElementById('pinInput');
+        const terminalEmail = document.getElementById('terminalEmail');
+        const loginBtn = document.getElementById('loginBtn');
+        const errorMessage = document.getElementById('errorMessage');
+        const successMessage = document.getElementById('successMessage');
+        const userInfo = document.getElementById('userInfo');
+        const userName = document.getElementById('userName');
+        const userRole = document.getElementById('userRole');
+        const openPosBtn = document.getElementById('openPosBtn');
+        const openKdsBtn = document.getElementById('openKdsBtn');
+        const openBackofficeBtn = document.getElementById('openBackofficeBtn');
+        const openCrmBtn = document.getElementById('openCrmBtn');
+        const openCostBtn = document.getElementById('openCostBtn');
+        const logoutBtn = document.getElementById('logoutBtn');
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            if (CLOUD) {
+                outletSelect.innerHTML = '<option value="">Assigned after terminal login</option>';
+                outletSelect.removeAttribute('required');
+                outletSelect.disabled = true;
+                document.getElementById('credentialLabel').textContent = 'Terminal Password';
+                pinInput.placeholder = 'Enter terminal password';
+                pinInput.autocomplete = 'current-password';
+            } else {
+                document.getElementById('terminalEmailGroup').style.display = 'none';
+                loadOutlets();
+            }
+            checkExistingSession();
+        });
+
+        // Load outlets from API
+        async function loadOutlets() {
+            try {
+                const response = await fetch(`${API_BASE_URL}/auth/outlets`);
+                if (!response.ok) throw new Error('Failed to load outlets');
+                
+                const data = await response.json();
+                const outlets = data.outlets || [];
+                
+                outletSelect.innerHTML = '<option value="">Select an outlet</option>';
+                outlets.forEach(outlet => {
+                    const option = document.createElement('option');
+                    option.value = outlet.id;
+                    option.textContent = outlet.name;
+                    outletSelect.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Failed to load outlets:', error);
+                outletSelect.innerHTML = '<option value="">Failed to load outlets</option>';
+            }
+        }
+
+        // Check for existing session
+        function checkExistingSession() {
+            const token = localStorage.getItem('nashty_token');
+            const user = localStorage.getItem('nashty_user');
+            const outlet = localStorage.getItem('nashty_outlet');
+            
+            if (token && user && outlet) {
+                authToken = token;
+                currentUser = JSON.parse(user);
+                currentOutlet = JSON.parse(outlet);
+                showLauncher();
+            }
+        }
+
+        // Handle login form submission
+        pinForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const pin = pinInput.value.trim();
+            const outletId = outletSelect.value;
+
+            if (CLOUD) {
+                if (!terminalEmail.value.trim() || !pin) return showError('Enter terminal email and password');
+                await login(pin, null);
+                return;
+            }
+            
+            if (!outletId) {
+                showError('Please select an outlet');
+                return;
+            }
+            
+            if (!pin || pin.length < 4) {
+                showError('Please enter a valid PIN (4-6 digits)');
+                return;
+            }
+            
+            await login(pin, outletId);
+        });
+
+        // Login function
+        async function login(pin, outletId) {
+            try {
+                setLoading(true);
+                hideError();
+                
+                if (CLOUD) {
+                    const auth = await CLOUD.terminalLogin(terminalEmail.value.trim(), pin);
+                    const { data: terminal, error: terminalError } = await CLOUD.client.from('terminal_devices')
+                        .select('tenant_id,outlet_id').eq('auth_user_id', auth.user.id).eq('status', 'active').single();
+                    if (terminalError || !terminal) throw terminalError || new Error('Terminal assignment was not found');
+                    const { data: outlet, error } = await CLOUD.client.from('outlets').select('id,name').eq('id', terminal.outlet_id).single();
+                    if (error || !outlet) throw error || new Error('Terminal has no assigned outlet');
+                    authToken = 'cloud-session';
+                    currentUser = { id: auth.user.id, name: 'Terminal', role: 'terminal', tenantId: terminal.tenant_id, outletId: terminal.outlet_id };
+                    currentOutlet = outlet;
+                    localStorage.setItem('nashty_token', authToken);
+                    localStorage.setItem('nashty_user', JSON.stringify(currentUser));
+                    localStorage.setItem('nashty_outlet', JSON.stringify(currentOutlet));
+                    showLauncher();
+                    showSuccess('Terminal authenticated. Select a module to open.');
+                    return;
+                }
+                const response = await fetch(`${API_BASE_URL}/auth/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ pin, outletId })
+                });
+                
+                const data = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(data.message || 'Login failed');
+                }
+                
+                // Store session data
+                authToken = data.token;
+                currentUser = data.user;
+                currentOutlet = { id: outletId, name: outletSelect.options[outletSelect.selectedIndex].text };
+                
+                localStorage.setItem('nashty_token', authToken);
+                localStorage.setItem('nashty_user', JSON.stringify(currentUser));
+                localStorage.setItem('nashty_outlet', JSON.stringify(currentOutlet));
+                
+                // Show launcher
+                showLauncher();
+                showSuccess('Login successful! Select a module to open.');
+                
+            } catch (error) {
+                console.error('Login error:', error);
+                showError(error.message || 'Login failed. Please check your PIN and try again.');
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        // Show launcher buttons
+        function showLauncher() {
+            loginForm.style.display = 'none';
+            launcherButtons.style.display = 'block';
+            
+            if (currentUser) {
+                userName.textContent = currentUser.name || currentUser.username || 'User';
+                userRole.textContent = `${currentUser.role || 'Staff'} • ${currentOutlet.name}`;
+            }
+        }
+
+        // Show login form
+        function showLogin() {
+            launcherButtons.style.display = 'none';
+            loginForm.style.display = 'block';
+            pinInput.value = '';
+            hideError();
+            hideSuccess();
+        }
+
+        // Module launchers
+        openPosBtn.addEventListener('click', () => {
+            openModule('/pos/frontend/', 'POS Terminal');
+        });
+
+        openKdsBtn.addEventListener('click', () => {
+            openModule('/kds/frontend/', 'Kitchen Display');
+        });
+
+        openBackofficeBtn.addEventListener('click', () => {
+            openModule('/backoffice/frontend/', 'Backoffice');
+        });
+
+        openCrmBtn.addEventListener('click', () => {
+            openModule('/crm/', 'CRM');
+        });
+
+        openCostBtn.addEventListener('click', () => {
+            openModule('/cost/', 'Cost');
+        });
+
+        // Open module in new window
+        function openModule(path, title) {
+            const url = `${window.location.origin}${path}`;
+            const windowFeatures = 'width=1280,height=800,menubar=no,toolbar=no,location=no,status=no';
+            const newWindow = window.open(url, title, windowFeatures);
+            
+            if (newWindow) {
+                // Send auth token to child window via postMessage
+                // This will be implemented in Task 6.2
+                setTimeout(() => {
+                    try {
+                        newWindow.postMessage({
+                            type: 'NASHTY_AUTH',
+                            token: authToken,
+                            user: currentUser,
+                            outlet: currentOutlet
+                        }, window.location.origin);
+                    } catch (error) {
+                        console.error('Failed to send auth to child window:', error);
+                    }
+                }, 1000);
+            } else {
+                showError('Failed to open window. Please allow pop-ups for this site.');
+            }
+        }
+
+        // Logout
+        logoutBtn.addEventListener('click', () => {
+            if (confirm('Are you sure you want to logout?')) {
+                logout();
+            }
+        });
+
+        async function logout() {
+            // Clear session data
+            authToken = null;
+            currentUser = null;
+            currentOutlet = null;
+            
+            localStorage.removeItem('nashty_token');
+            localStorage.removeItem('nashty_user');
+            localStorage.removeItem('nashty_outlet');
+            if (CLOUD) await CLOUD.terminalLogout();
+            
+            showLogin();
+        }
+
+        // UI Helper functions
+        function showError(message) {
+            errorMessage.textContent = message;
+            errorMessage.style.display = 'block';
+        }
+
+        function hideError() {
+            errorMessage.style.display = 'none';
+        }
+
+        function showSuccess(message) {
+            successMessage.textContent = message;
+            successMessage.style.display = 'block';
+            setTimeout(() => hideSuccess(), 3000);
+        }
+
+        function hideSuccess() {
+            successMessage.style.display = 'none';
+        }
+
+        function setLoading(loading) {
+            loginBtn.disabled = loading;
+            if (loading) {
+                loginBtn.innerHTML = 'Logging in<span class="loading"></span>';
+            } else {
+                loginBtn.textContent = 'Login';
+            }
+        }
+
+        // Legacy PIN login remains numeric; cloud terminal passwords are unrestricted.
+        pinInput.addEventListener('input', (e) => { if (!CLOUD) e.target.value = e.target.value.replace(/[^0-9]/g, ''); });
+    </script>
+</body>
+</html>

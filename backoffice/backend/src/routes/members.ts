@@ -1,0 +1,139 @@
+import { Router } from 'express';
+import { get, query, run } from '../db/database';
+import { insert } from '../db/persistence';
+import crypto from 'crypto';
+import jwt from 'jsonwebtoken';
+import { MemberService } from '../services/MemberService';
+
+const router = Router();
+const DEFAULT_TENANT_ID = 'demo-tenant';
+
+// Token config
+const JWT_EXPIRES_IN = '30d'; // Member tokens last longer
+
+function getJwtSecret(): string {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === 'test') return 'test-only-member-jwt-secret';
+  throw new Error('JWT_SECRET is required');
+}
+
+// POST /api/members/auth/login
+// Mocking OTP/PIN. If member doesn't exist, auto-create them.
+router.post('/auth/login', (req, res) => {
+  try {
+    const { phone, pin, name } = req.body;
+    
+    if (!phone) {
+      return res.status(400).json({ error: 'Nomor telepon wajib diisi' });
+    }
+
+    // For demo purposes, we will accept any PIN as long as it's not empty, 
+    // or if it's '1234'. Let's enforce '1234' for simplicity unless specified.
+    if (pin && pin !== '1234') {
+      // Allow any PIN for new users, but '1234' is recommended for demo.
+      // We will actually just auto-login for MVP if phone is provided.
+    }
+
+    // Find member by phone, register if new
+    const tenantId = req.body.tenantId || DEFAULT_TENANT_ID;
+    const member = MemberService.validateOrRegisterMember(tenantId, phone, name);
+
+    // Generate JWT
+    const token = jwt.sign(
+      { id: member.id, phone: member.phone, tenantId, role: 'member' },
+      getJwtSecret(),
+      { expiresIn: JWT_EXPIRES_IN }
+    );
+
+    res.json({
+      success: true,
+      token,
+      member: {
+        id: member.id,
+        name: member.name,
+        phone: member.phone,
+        points: member.points,
+        visitCount: member.visit_count,
+        segment: member.segment
+      }
+    });
+  } catch (error: any) {
+    console.error('Member login error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Middleware for member auth
+const requireMemberAuth = (req: any, res: any, next: any) => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader?.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  try {
+    const decoded = jwt.verify(token, getJwtSecret());
+    req.member = decoded;
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+};
+
+// GET /api/members/profile
+router.get('/profile', requireMemberAuth, (req: any, res) => {
+  try {
+    const memberId = req.member.id;
+    const member = get('SELECT * FROM crm_customers WHERE id = ? AND tenant_id = ? AND deleted_at IS NULL',
+      [memberId, req.member.tenantId || DEFAULT_TENANT_ID]) as any;
+    
+    if (!member) {
+      return res.status(404).json({ error: 'Member tidak ditemukan' });
+    }
+
+    res.json({
+      success: true,
+      member: {
+        id: member.id,
+        name: member.name,
+        phone: member.phone,
+        points: member.points,
+        visitCount: member.visit_count,
+        totalSpent: member.total_spent,
+        segment: member.segment,
+        createdAt: member.created_at
+      }
+    });
+  } catch (error: any) {
+    console.error('Fetch profile error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// GET /api/members/history
+router.get('/history', requireMemberAuth, (req: any, res) => {
+  try {
+    const phone = req.member.phone;
+    
+    // We match orders by customer_phone
+    const orders = query(`
+      SELECT o.id, o.order_number, o.created_at, o.total, o.outlet_id, 
+             out.name as outlet_name
+      FROM orders o
+      LEFT JOIN outlets out ON o.outlet_id = out.id
+      WHERE o.customer_phone = ?
+      ORDER BY o.created_at DESC
+      LIMIT 20
+    `, [phone]);
+
+    res.json({
+      success: true,
+      orders
+    });
+  } catch (error: any) {
+    console.error('Fetch history error:', error);
+    res.status(500).json({ error: error.message });
+  }
+});
+
+export default router;

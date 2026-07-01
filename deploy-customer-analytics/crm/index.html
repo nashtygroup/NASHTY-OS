@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>NASHTY CRM</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23f85a00'/%3E%3Cpath d='M18 46V18h7l14 17V18h7v28h-7L25 29v17z' fill='white'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+  <link rel="stylesheet" href="/crm/styles.css">
+</head>
+<body>
+  <div class="app-shell" id="app" aria-busy="true"></div>
+
+  <dialog class="modal" id="editor">
+    <form id="editor-form" class="modal-card">
+      <div class="modal-head">
+        <h2 id="dialog-title">Edit</h2>
+        <button class="icon-btn" type="button" id="close-dialog" aria-label="Tutup"><i class="ti ti-x"></i></button>
+      </div>
+      <div class="form-grid" id="fields"></div>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <div class="modal-actions">
+        <button class="ghost-btn" type="button" id="cancel-dialog">Batal</button>
+        <button class="save-btn" id="save" type="submit">Simpan</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="notifications" id="notifications" aria-live="polite"></div>
+  <script src="/runtime-config.js"></script>
+  <script src="/nashty-cloud.js"></script>
+  <script src="/shared/module-runtime.js"></script>
+  <script src="/crm/app.js"></script>
+</body>
+</html>
