@@ -67,6 +67,7 @@ declare
   v_payment_amount bigint;
   v_change_amount bigint;
   v_guest_count integer;
+  v_is_open_bill boolean := false;
   v_customer_phone text;
   v_customer_name text;
   v_crm_customer_id uuid;
@@ -253,6 +254,7 @@ begin
     then round(v_base::numeric * v_service_charge_rate_bps / 10000)::bigint else 0 end;
   v_total := v_base + v_tax + v_service_charge;
   v_guest_count := greatest(0, least(99, coalesce((p_order ->> 'guestCount')::integer, 0)));
+  v_is_open_bill := coalesce(p_order ->> 'paymentStatus', '') = 'pending';
   v_customer_phone := nullif(regexp_replace(coalesce(p_order ->> 'customerPhone', ''), '\D', '', 'g'), '');
   v_customer_name := coalesce(nullif(left(trim(coalesce(p_order ->> 'customerName', '')), 160), ''), 'Pelanggan ' || coalesce(v_customer_phone, 'POS'));
 
@@ -265,7 +267,10 @@ begin
     end if;
     v_payment_total := v_payment_total + v_payment_amount - v_change_amount;
   end loop;
-  if v_payment_total <> v_total then
+  if v_is_open_bill and jsonb_array_length(coalesce(p_order -> 'payments', '[]'::jsonb)) <> 0 then
+    raise exception 'open bill must not include payments' using errcode = '22023';
+  end if;
+  if not v_is_open_bill and v_payment_total <> v_total then
     raise exception 'payment total must equal order total' using errcode = '22023';
   end if;
 
@@ -315,7 +320,7 @@ begin
     v_subtotal, v_discount, v_tax, v_service_charge, v_total,
     case when v_tax_enabled then v_tax_rate_bps else 0 end,
     case when v_service_charge_enabled then v_service_charge_rate_bps else 0 end,
-    'paid', 'confirmed', nullif(left(p_order ->> 'notes', 1000), '')
+    case when v_is_open_bill then 'pending' else 'paid' end, 'confirmed', nullif(left(p_order ->> 'notes', 1000), '')
   );
 
   for v_item in select value from jsonb_array_elements(p_order -> 'items')

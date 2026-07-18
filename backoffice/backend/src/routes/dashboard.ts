@@ -14,11 +14,20 @@ function dashboardChartDays(range: any) {
   return range === 'today' ? 2 : range === 'all' ? 30 : range === '30d' ? 30 : 7;
 }
 
-function dashboardChartDates(range: any, dateTo: any) {
+function dashboardCustomChartDays(dateFrom: any, dateTo: any) {
+  const from = new Date(`${dateFrom || dateTo || localDateKey(new Date())}T00:00:00`);
+  const to = new Date(`${dateTo || dateFrom || localDateKey(new Date())}T00:00:00`);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 7;
+  const diff = Math.floor((to.getTime() - from.getTime()) / 86400000) + 1;
+  return Math.min(Math.max(diff, 1), 60);
+}
+
+function dashboardChartDates(range: any, dateTo: any, dateFrom: any) {
   const end = new Date(`${dateTo || localDateKey(new Date())}T00:00:00`);
   const safeEnd = Number.isNaN(end.getTime()) ? new Date() : end;
   const dates: string[] = [];
-  for (let i = dashboardChartDays(range) - 1; i >= 0; i -= 1) {
+  const days = range === 'custom' ? dashboardCustomChartDays(dateFrom, dateTo) : dashboardChartDays(range);
+  for (let i = days - 1; i >= 0; i -= 1) {
     const day = new Date(safeEnd);
     day.setDate(safeEnd.getDate() - i);
     dates.push(localDateKey(day));
@@ -27,7 +36,7 @@ function dashboardChartDates(range: any, dateTo: any) {
 }
 
 function dashboardChartWindow(queryParams: any) {
-  const dates = dashboardChartDates(queryParams.range, queryParams.dateTo);
+  const dates = dashboardChartDates(queryParams.range, queryParams.dateTo, queryParams.dateFrom);
   return { dates, dateFrom: dates[0], dateTo: dates[dates.length - 1] };
 }
 

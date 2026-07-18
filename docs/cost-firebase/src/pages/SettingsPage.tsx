@@ -202,8 +202,14 @@ function exportReport(menus: Menu[], recipes: Recipe[], settings: Settings) {
     ['', ''],
     ['KOMISI PLATFORM', ''],
     ['GoFood %', settings.commission.gofood],
+    ['GoFood per Transaksi (Rp)', settings.transactionFee.gofood],
     ['GrabFood %', settings.commission.grabfood],
     ['ShopeeFood %', settings.commission.shopeefood],
+    ['', ''],
+    ['BIAYA PEMBAYARAN', ''],
+    ['QRIS %', settings.paymentFee.qris],
+    ['Debit BCA %', settings.paymentFee.debitBca],
+    ['Debit Non-BCA %', settings.paymentFee.debitNonBca],
   ]
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryData)
   wsSummary['!cols'] = [{wch:36},{wch:20}]
@@ -255,6 +261,16 @@ export default function SettingsPage() {
           gofood:     Number(form.commission.gofood)     || 0,
           grabfood:   Number(form.commission.grabfood)   || 0,
           shopeefood: Number(form.commission.shopeefood) || 0,
+        },
+        transactionFee: {
+          gofood:     Number(form.transactionFee.gofood)     || 0,
+          grabfood:   Number(form.transactionFee.grabfood)   || 0,
+          shopeefood: Number(form.transactionFee.shopeefood) || 0,
+        },
+        paymentFee: {
+          qris:        Number(form.paymentFee.qris)        || 0,
+          debitBca:    Number(form.paymentFee.debitBca)    || 0,
+          debitNonBca: Number(form.paymentFee.debitNonBca) || 0,
         },
       }
       const tid = toast.loading('Menyimpan & recalculate menu...')
@@ -369,7 +385,7 @@ export default function SettingsPage() {
 
           {tab==='platform'&&(
             <div className="panel" style={{overflow:'hidden'}}>
-              <div className="panel-hdr"><span className="panel-hdr-title">Komisi Platform Online</span></div>
+              <div className="panel-hdr"><span className="panel-hdr-title">Biaya Transaksi</span></div>
               <div style={{padding:'16px 20px'}}>
                 {[
                   {label:'GoFood',    key:'gofood'     as const, cls:'gf',  color:'#EF3E45'},
@@ -380,11 +396,32 @@ export default function SettingsPage() {
                     <div className={`platform-icon ${p.cls}`} style={{color:'white',fontWeight:800,fontSize:8}}>{p.label.slice(0,2).toUpperCase()}</div>
                     <div style={{flex:1}}>
                       <div style={{fontSize:13.5,fontWeight:500,color:'var(--text)'}}>{p.label}</div>
-                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>Persentase komisi platform</div>
+                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>Komisi platform dan biaya per transaksi</div>
+                    </div>
+                    <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',justifyContent:'flex-end'}}>
+                      <input type="text" inputMode="decimal" className="settings-number-input"
+                        value={form.commission[p.key]} onChange={e=>setForm(f=>({...f,commission:{...f.commission,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                      <span style={{fontSize:13,color:'var(--text-lt)'}}>%</span>
+                      <input type="text" inputMode="numeric" className="settings-number-input"
+                        value={form.transactionFee[p.key]} onChange={e=>setForm(f=>({...f,transactionFee:{...f.transactionFee,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                      <span style={{fontSize:13,color:'var(--text-lt)'}}>Rp/txn</span>
+                    </div>
+                  </div>
+                ))}
+                {[
+                  {label:'QRIS', key:'qris' as const, hint:'Biaya MDR QRIS'},
+                  {label:'Debit BCA', key:'debitBca' as const, hint:'Biaya kartu debit BCA'},
+                  {label:'Debit Non-BCA', key:'debitNonBca' as const, hint:'Biaya kartu debit selain BCA'},
+                ].map(p=>(
+                  <div key={p.key} className="platform-row">
+                    <div style={{width:36,height:36,borderRadius:9,display:'flex',alignItems:'center',justifyContent:'center',background:'var(--surface3)',border:'1px solid var(--border)',fontSize:9,fontWeight:800,color:'var(--text-md)'}}>{p.label.slice(0,2).toUpperCase()}</div>
+                    <div style={{flex:1}}>
+                      <div style={{fontSize:13.5,fontWeight:500,color:'var(--text)'}}>{p.label}</div>
+                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>{p.hint}</div>
                     </div>
                     <div style={{display:'flex',alignItems:'center',gap:6}}>
                       <input type="text" inputMode="decimal" className="settings-number-input"
-                        value={form.commission[p.key]} onChange={e=>setForm(f=>({...f,commission:{...f.commission,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                        value={form.paymentFee[p.key]} onChange={e=>setForm(f=>({...f,paymentFee:{...f.paymentFee,[p.key]:parseFloat(e.target.value)||0}}))}/>
                       <span style={{fontSize:13,color:'var(--text-lt)'}}>%</span>
                     </div>
                   </div>

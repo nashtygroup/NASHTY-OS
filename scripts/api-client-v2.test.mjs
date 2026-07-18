@@ -37,8 +37,15 @@ test('Backoffice catalog and settings writes are routed through cloud module act
   assert.doesNotMatch(source, /users:[\s\S]*from\('staff_profiles'\)[\s\S]*phone,email/);
 });
 
+test('POS cloud settings read outlet fee toggles for tax and service charge', () => {
+  assert.match(source, /async function cloudSettings\(\)/);
+  assert.match(source, /from\('outlets'\)\.select\('tax_enabled,tax_rate_bps,service_charge_enabled,service_charge_rate_bps'\)/);
+  assert.match(source, /applyCloudOutletFeeSettings\(mergeCloudSettings\(settingsResult\.data \|\| \[\]\), outletResult\.data\)/);
+  assert.match(source, /if \(CLOUD\) return cloudSettings\(\);/);
+});
+
 test('Backoffice cloud writes require manager or owner staff verification before invoke', () => {
-  assert.match(source, /async function ensureCloudBackofficeStaff\(action\)/);
+  assert.match(source, /async function ensureCloudBackofficeStaff\(action, payload = \{\}\)/);
   assert.match(source, /action\.startsWith\('backoffice\.'\)/);
   assert.match(source, /CLOUD\.staffLogin\(select\.value, pin\.value\)/);
   assert.match(source, /Manager or owner access is required/);
@@ -64,6 +71,25 @@ test('POS cloud routes include order detail, recent orders, and petty cash adjus
   assert.doesNotMatch(source, /Petty cash adjustment requires a dedicated audited cloud command/);
 });
 
+test('POS cloud shift close preserves report metadata for the settlement modal', () => {
+  assert.match(source, /function normalizeShiftReportForUi\(report, shiftSnapshot = \{\}\)/);
+  assert.match(source, /cashierName: API\.session\.user\?\.name/);
+  assert.match(source, /started_at: report\.started_at \?\? report\.startedAt \?\? shiftSnapshot\.started_at \?\? shiftSnapshot\.startedAt/);
+  assert.match(source, /ended_at: report\.ended_at \?\? report\.endedAt \?\? new Date\(\)\.toISOString\(\)/);
+  assert.match(source, /const shiftSnapshot = \{ \.\.\.\(API\.session\.shift \|\| \{\}\) \};/);
+  assert.match(source, /report: normalizeShiftReportForUi\(result, shiftSnapshot\)/);
+});
+
+test('POS cloud shift cash preview calculates expected cash before settlement', () => {
+  assert.match(source, /async function cloudShiftCashPreview\(shiftId\)/);
+  assert.match(source, /\.select\('amount,change_amount,method,refund_payments\(amount\),orders!inner\(shift_id,order_status\)'\)/);
+  assert.match(source, /\.eq\('method', 'tunai'\)/);
+  assert.match(source, /const refunded = \(payment\.refund_payments \|\| \[\]\)/);
+  assert.match(source, /expectedCash: openingCash \+ cashCollected \+ pettyCash/);
+  assert.match(source, /async cashPreview\(shiftId\)/);
+  assert.match(source, /return cloudShiftCashPreview\(shiftId\);/);
+});
+
 test('staff logout preserves launcher auth and only clears staff session', () => {
   assert.match(source, /logout\(\) \{[\s\S]*localStorage\.removeItem\('nashty_session'\)/);
   assert.doesNotMatch(source, /logout\(\) \{[\s\S]{0,360}localStorage\.removeItem\('nashty_token'\)/);
@@ -81,7 +107,8 @@ test('legacy staff sessions are stamped instead of forcing logout loop', () => {
 
 test('KDS cloud stats are derived from order items and product production targets', () => {
   assert.match(source, /async function cloudKdsItems\(orders, products = null\)/);
-  assert.match(source, /overSlaItemsCount = items\.filter\(\(item\) => item\.elapsed_seconds > item\.production_time \* 60\)\.length/);
+  assert.match(source, /const measuredItems = items\.filter\(\(item\) => !item\.kds_auto_completed\)/);
+  assert.match(source, /overSlaItemsCount = measuredItems\.filter\(\(item\) => item\.elapsed_seconds > item\.production_time \* 60\)\.length/);
   assert.match(source, /total_items_today: categoryItems\.length/);
   assert.match(source, /on_time_items_today: onTime/);
   assert.match(source, /production_time: numberOrZero\(product\.production_time_minutes\) \|\| 10/);

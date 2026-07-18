@@ -94,8 +94,9 @@ function menu(row: Record<string, unknown>): Menu {
   const biayaLain = num(row.other_cost_amount)
   const foodCostPct = hargaJual > 0 ? totalHpp / hargaJual * 100 : 0
   const commission = DEFAULT_SETTINGS.commission
-  const platform = (pct: number) => {
-    const komisi = hargaJual * pct / 100
+  const transactionFee = DEFAULT_SETTINGS.transactionFee
+  const platform = (pct: number, fixedFee = 0) => {
+    const komisi = hargaJual * pct / 100 + fixedFee
     const nett = hargaJual - komisi
     return { komisi, nett, profit: nett - totalHpp, fcEfektif: nett > 0 ? totalHpp / nett * 100 : 0 }
   }
@@ -119,9 +120,9 @@ function menu(row: Record<string, unknown>): Menu {
     suggested: num(row.suggested_price),
     catatan: String(row.notes ?? ''),
     commission: {
-      gofood: platform(commission.gofood),
-      grabfood: platform(commission.grabfood),
-      shopeefood: platform(commission.shopeefood),
+      gofood: platform(commission.gofood, transactionFee.gofood),
+      grabfood: platform(commission.grabfood, transactionFee.grabfood),
+      shopeefood: platform(commission.shopeefood, transactionFee.shopeefood),
     },
     createdBy: '',
     updatedBy: '',
@@ -197,7 +198,13 @@ const menuPayload = (data: Partial<Menu>) => ({
 export const SettingsService = {
   async get(): Promise<Settings> {
     const res = await R().action<{ settings?: Partial<Settings> }>('cost.getSettings')
-    return { ...DEFAULT_SETTINGS, ...(res.settings || {}), commission: { ...DEFAULT_SETTINGS.commission, ...(res.settings?.commission || {}) } }
+    return {
+      ...DEFAULT_SETTINGS,
+      ...(res.settings || {}),
+      commission: { ...DEFAULT_SETTINGS.commission, ...(res.settings?.commission || {}) },
+      transactionFee: { ...DEFAULT_SETTINGS.transactionFee, ...(res.settings?.transactionFee || {}) },
+      paymentFee: { ...DEFAULT_SETTINGS.paymentFee, ...(res.settings?.paymentFee || {}) },
+    }
   },
   subscribe(cb: (s: Settings) => void) {
     return subscribe(() => SettingsService.get(), cb)

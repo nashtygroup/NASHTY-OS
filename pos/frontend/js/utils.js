@@ -13,3 +13,18 @@
       t.innerHTML = (icons[type] || '') + msg; document.body.appendChild(t); setTimeout(() => t.remove(), 3000);
     }
 
+    function posDateKey(date = new Date()) {
+      return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+    }
+
+    function queueNoFromOrderNumber(orderNumber) {
+      const match = String(orderNumber || '').match(/-(\d+)$/);
+      return match ? String(Number(match[1]) || 1) : '';
+    }
+
+    function nextLocalQueueNo(date = new Date()) {
+      const key = 'nashty_pos_queue_' + posDateKey(date);
+      const next = Number(localStorage.getItem(key) || 0) + 1;
+      localStorage.setItem(key, String(next));
+      return String(next);
+    }

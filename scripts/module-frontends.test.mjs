@@ -2,20 +2,19 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-for (const moduleName of ['crm']) {
-  test(`${moduleName} frontend is source-based and uses only the authenticated module action contract`, async () => {
-    const html = await readFile(new URL(`../${moduleName}/frontend/index.html`, import.meta.url), 'utf8');
-    const app = await readFile(new URL(`../${moduleName}/frontend/app.js`, import.meta.url), 'utf8');
-    assert.match(html, /\/runtime-config\.js/);
-    assert.match(html, /\/nashty-cloud\.js/);
-    assert.match(html, /\/shared\/module-runtime\.js/);
-    assert.match(app, /R\.requireStaff/);
-    assert.match(app, /R\.action\(['"](?:crm|cost)\./);
-    assert.doesNotMatch(`${html}\n${app}`, /local-dev-user|Bypassed login|\/api\/(crm|costs)|innerHTML|eval\s*\(/i);
-    assert.doesNotMatch(app, /date\.format\(new Date\(/);
-    assert.match(app, /Number\.isFinite/);
-  });
-}
+test('crm frontend is the full mockup single file wired to the authenticated module action contract', async () => {
+  const html = await readFile(new URL('../crm/frontend/index.html', import.meta.url), 'utf8');
+  assert.match(html, /NASHTY CRM/);
+  assert.match(html, /\/runtime-config\.js/);
+  assert.match(html, /\/nashty-cloud\.js/);
+  assert.match(html, /\/shared\/module-runtime\.js/);
+  assert.match(html, /NashtyModuleRuntime/);
+  assert.match(html, /\.requireStaff\(/);
+  assert.match(html, /\.action\(['"]crm\./);
+  assert.match(html, /Number\.isFinite/);
+  assert.doesNotMatch(html, /local-dev-user|Bypassed login|\/api\/(crm|costs)|innerHTML|eval\s*\(/i);
+  assert.doesNotMatch(html, /date\.format\(new Date\(/);
+});
 
 test('cost frontend uses the nashty-cost-main UI with authenticated module runtime services', async () => {
   const html = await readFile(new URL('../cost/frontend/index.html', import.meta.url), 'utf8');

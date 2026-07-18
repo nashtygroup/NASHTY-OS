@@ -298,7 +298,7 @@ tbody td.mono{font-family:var(--mo);font-size:12.5px}
 .modal-t{font-size:16px;font-weight:800;color:var(--txt)}
 .modal-x{
  width:28px;height:28px;border-radius:7px;background:var(--sf2);border:1px solid var(--brd);
- display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;color:var(--txt3);
+ display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:16px;line-height:1;color:var(--txt3);padding:0;
 }
 .modal-b{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
 .modal-foot{

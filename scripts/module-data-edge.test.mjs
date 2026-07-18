@@ -82,6 +82,31 @@ test('only owners can change the POS void PIN setting', async () => {
   assert.equal(called, true);
 });
 
+test('backoffice receipt settings accept logo and QR data URLs within the UI upload limit', async () => {
+  let args;
+  const handler = createModuleDataHandler({
+    auth, sessions: { findByTokenHash: async () => session('manager') },
+    service: { rpc: async (_name, input) => { args = input; return { data: { success: true }, error: null }; } },
+  });
+  const imageDataUrl = `data:image/png;base64,${'a'.repeat(60_000)}`;
+  const response = await handler(request('backoffice.saveSettings', {
+    settings: {
+      receiptName: 'Nashty Hot Chicken',
+      receiptLogo: imageDataUrl,
+      receiptQr: imageDataUrl,
+      receiptReviewQr: imageDataUrl,
+      receiptWaQr: imageDataUrl,
+      receiptLoyalty: true,
+    },
+  }, '550e8400-e29b-41d4-a716-446655440033'), context);
+  assert.equal(response.status, 200);
+  assert.equal(args.p_action, 'backoffice.saveSettings');
+  assert.equal(args.p_payload.settings.receiptLogo, imageDataUrl);
+  assert.equal(args.p_payload.settings.receiptQr, imageDataUrl);
+  assert.equal(args.p_payload.settings.receiptReviewQr, imageDataUrl);
+  assert.equal(args.p_payload.settings.receiptWaQr, imageDataUrl);
+});
+
 test('backoffice outlet, staff, and KDS production mutations are allowed cloud actions', async () => {
   const seen = [];
   const handler = createModuleDataHandler({
@@ -184,7 +209,7 @@ test('unknown actions and oversized payloads are rejected before database access
     service: { rpc: async () => { called = true; return { data: null, error: null }; } },
   });
   await assert.rejects(() => handler(request('database.rawSql', { sql: 'drop table tenants' }), context), /action/i);
-  await assert.rejects(() => handler(request('crm.listCustomers', { query: 'x'.repeat(70_000) }), context), (error) => error.status === 413);
+  await assert.rejects(() => handler(request('crm.listCustomers', { query: 'x'.repeat(1_100_000) }), context), (error) => error.status === 413);
   assert.equal(called, false);
 });
 

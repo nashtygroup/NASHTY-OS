@@ -7,6 +7,8 @@ export interface Settings {
   target: number
   basis: 'hpp' | 'jual'
   commission: { gofood: number; grabfood: number; shopeefood: number }
+  transactionFee: { gofood: number; grabfood: number; shopeefood: number }
+  paymentFee: { qris: number; debitBca: number; debitNonBca: number }
   restaurantName: string
   restaurantAddress: string
   restaurantPhone: string
@@ -15,7 +17,9 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   overhead: 15, labor: 20, biayaLain: 0, target: 35, basis: 'hpp',
-  commission: { gofood: 20, grabfood: 25, shopeefood: 30 },
+  commission: { gofood: 20, grabfood: 20, shopeefood: 20 },
+  transactionFee: { gofood: 1000, grabfood: 0, shopeefood: 0 },
+  paymentFee: { qris: 0.7, debitBca: 0.15, debitNonBca: 1 },
   restaurantName: 'Nashty Restaurant', restaurantAddress: '',
   restaurantPhone: '', restaurantEmail: '',
 }
@@ -176,8 +180,8 @@ export function calcHppWithToggles(
   return { overhead, labor, biayaLain, totalHpp: hppBahan + overhead + labor + biayaLain }
 }
 
-export function calcCommission(hargaJual: number, totalHpp: number, pct: number): CommissionCalc {
-  const komisi       = hargaJual * pct / 100
+export function calcCommission(hargaJual: number, totalHpp: number, pct: number, fixedFee = 0): CommissionCalc {
+  const komisi       = hargaJual * pct / 100 + fixedFee
   const nettDiterima = hargaJual - komisi
   const profitNett   = nettDiterima - totalHpp
   const foodCostEfektif = nettDiterima > 0 ? totalHpp / nettDiterima * 100 : 0

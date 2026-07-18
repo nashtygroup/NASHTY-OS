@@ -70,7 +70,7 @@ window.openUserModal = function(role, id = '') {
     <div class="modal" onclick="event.stopPropagation()">
       <div class="modal-h">
         <div class="modal-t">${id ? 'Edit ' + roleTitle : 'Tambah ' + roleTitle + ' Baru'}</div>
-        <div class="modal-x" onclick="document.getElementById('mod-user').remove()"></div>
+        <button type="button" class="modal-x" aria-label="Tutup" onclick="document.getElementById('mod-user').remove()">x</button>
       </div>
       <div class="modal-b">
         <div class="fld"><label>Nama Lengkap *</label><input id="u-name" value="${u.name}" placeholder="Nama lengkap"></div>

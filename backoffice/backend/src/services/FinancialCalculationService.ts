@@ -91,9 +91,10 @@ export class FinancialCalculationService {
         COUNT(*) as total_orders,
         COALESCE(SUM(o.subtotal), 0) as gross_sales,
         COALESCE(SUM(o.discount), 0) as total_discount,
+        COALESCE(SUM(ABS(COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id AND p.amount < 0), 0))), 0) as total_refund,
         COALESCE(SUM(o.tax), 0) as total_tax,
         COALESCE(SUM(o.service_charge), 0) as total_sc,
-        COALESCE(SUM(o.subtotal - o.discount), 0) as net_sales,
+        COALESCE(SUM(o.subtotal - o.discount - ABS(COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id AND p.amount < 0), 0))), 0) as net_sales,
         COALESCE(SUM(o.total), 0) as total_collected,
         COALESCE(AVG(o.subtotal - o.discount), 0) as avg_order_value
       FROM orders o
@@ -110,10 +111,14 @@ export class FinancialCalculationService {
       )
     `, params[1]);
 
+    const totalRefund = Number(summary?.total_refund || 0);
+    const netSales = Number(summary?.gross_sales || 0) - Number(summary?.total_discount || 0) - totalRefund;
+
     return {
       ...summary,
+      net_sales: netSales,
       total_cogs: cogsResult?.total_cogs || 0,
-      gross_profit: (summary?.net_sales || 0) - (cogsResult?.total_cogs || 0)
+      gross_profit: netSales - (cogsResult?.total_cogs || 0)
     };
   }
 
@@ -124,9 +129,10 @@ export class FinancialCalculationService {
         COUNT(*) as order_count,
         COALESCE(SUM(o.subtotal), 0) as gross_sales,
         COALESCE(SUM(o.discount), 0) as total_discount,
+        COALESCE(SUM(ABS(COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id AND p.amount < 0), 0))), 0) as total_refund,
         COALESCE(SUM(o.tax), 0) as total_tax,
         COALESCE(SUM(o.service_charge), 0) as total_sc,
-        COALESCE(SUM(o.subtotal - o.discount), 0) as net_sales,
+        COALESCE(SUM(o.subtotal - o.discount - ABS(COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.order_id = o.id AND p.amount < 0), 0))), 0) as net_sales,
         COALESCE(SUM(o.total + COALESCE((SELECT SUM(amount) FROM payments p WHERE p.order_id = o.id AND amount < 0), 0)), 0) as total_collected,
         COALESCE(AVG(o.subtotal - o.discount), 0) as avg_order_value
       FROM orders o
@@ -150,6 +156,34 @@ export class FinancialCalculationService {
         ${params[0]}
       ) t
       GROUP BY order_type
+      ORDER BY total_sales DESC
+    `, params[1]);
+  }
+
+  static getSalesByPaymentMethod(tenantId: string, params: any[]) {
+    return query(`
+      SELECT
+        payment_method,
+        COUNT(DISTINCT order_id) as transaction_count,
+        COALESCE(SUM(collected_amount), 0) as total_sales
+      FROM (
+        SELECT
+          o.id as order_id,
+          CASE LOWER(COALESCE(p.method, o.payment_method, 'lainnya'))
+            WHEN 'cash' THEN 'tunai'
+            WHEN 'shopeefood' THEN 'shopee'
+            ELSE LOWER(COALESCE(p.method, o.payment_method, 'lainnya'))
+          END as payment_method,
+          CASE
+            WHEN p.id IS NULL THEN o.total
+            WHEN p.amount - COALESCE(p.change_amount, 0) < 0 THEN 0
+            ELSE p.amount - COALESCE(p.change_amount, 0)
+          END as collected_amount
+        FROM orders o
+        LEFT JOIN payments p ON p.order_id = o.id AND p.amount > 0
+        ${params[0]}
+      ) payment_rows
+      GROUP BY payment_method
       ORDER BY total_sales DESC
     `, params[1]);
   }

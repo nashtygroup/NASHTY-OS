@@ -58,13 +58,13 @@ PAGES.outlets = async () => {
 window.openOutletModal = function(id = null) {
   const o = id ? businessOutlets.find(x => x.id === id) : null;
   document.body.insertAdjacentHTML('beforeend', `
-  <div class="modal" id="mod-outlet">
-    <div class="modal-box" style="max-width:400px">
-      <div class="modal-head">
+  <div class="modal-overlay" id="mod-outlet" onclick="if(event.target===this)this.remove()">
+    <div class="modal" style="max-width:400px">
+      <div class="modal-h">
         <div class="modal-t">${id ? 'Edit' : 'Tambah'} Outlet</div>
         <button class="btn-icon" onclick="document.getElementById('mod-outlet').remove()">${ico('close')}</button>
       </div>
-      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <div class="modal-b" style="display:flex;flex-direction:column;gap:12px">
         <div class="fld"><label>Nama Outlet</label><input type="text" id="o-name" value="${o?.name || ''}"></div>
         <div class="fld"><label>Alamat</label><input type="text" id="o-address" value="${o?.address || ''}"></div>
         <div class="fld"><label>Telepon</label><input type="text" id="o-phone" value="${o?.phone || ''}"></div>
@@ -115,6 +115,23 @@ let reportData = { sales: null, products: null, cashiers: null };
 let currentReportFilter = 'Hari Ini';
 let currentReportTab = 'sales';
 
+function reportPaymentMethodLabel(value) {
+  const labels = {
+    tunai: 'Tunai',
+    cash: 'Tunai',
+    qris: 'QRIS',
+    transfer: 'Transfer',
+    bca: 'BCA',
+    debit: 'Debit',
+    gofood: 'GoFood',
+    grabfood: 'GrabFood',
+    shopee: 'ShopeeFood',
+    shopeefood: 'ShopeeFood'
+  };
+  const key = String(value || '').trim().toLowerCase();
+  return labels[key] || (key ? key.toUpperCase() : 'Lainnya');
+}
+
 async function loadReportData(filter) {
   currentReportFilter = filter;
   const range = getDateRange(filter);
@@ -126,7 +143,7 @@ async function loadReportData(filter) {
       API.reports.getCashiers(range)
     ]);
     
-    reportData.sales = salesRes.data || { summary: {}, dailySales: [], byOrderType: [] };
+    reportData.sales = salesRes.data || { summary: {}, dailySales: [], byOrderType: [], byPaymentMethod: [] };
     reportData.products = productsRes.data.products || [];
     reportData.cashiers = cashiersRes.data.cashiers || [];
   } catch (e) {
@@ -142,8 +159,10 @@ window.changeReportFilter = function(filter, btn) {
     b.style.background = 'transparent';
     b.style.color = 'var(--txt3)';
   });
-  btn.style.background = 'var(--or)';
-  btn.style.color = '#fff';
+  if (btn) {
+    btn.style.background = 'var(--or)';
+    btn.style.color = '#fff';
+  }
   toast('Memuat data ' + filter + '...');
   loadReportData(filter);
 };
@@ -193,10 +212,12 @@ window.exportReports = function() {
   } else {
     const sum = reportData.sales?.summary || {};
     const orderTypes = reportData.sales?.byOrderType || [];
+    const paymentMethods = reportData.sales?.byPaymentMethod || [];
     const rows = [
       ['Metric', 'Value'],
       ['Gross Sales', Number(sum.gross_sales || 0)],
       ['Discount', Number(sum.total_discount || 0)],
+      ['Refund', Number(sum.total_refund || sum.refund_total || 0)],
       ['Net Sales', Number(sum.net_sales || 0)],
       ['Tax', Number(sum.total_tax || 0)],
       ['Service Charge', Number(sum.total_sc || 0)],
@@ -204,7 +225,10 @@ window.exportReports = function() {
       ['Total Orders', Number(sum.total_orders || 0)],
       [],
       ['Order Type', 'Transactions', 'Total Revenue'],
-      ...orderTypes.map(p => [p.order_type || 'Lainnya', Number(p.order_count || 0), Number(p.total_sales || 0)])
+      ...orderTypes.map(p => [p.order_type || 'Lainnya', Number(p.order_count || 0), Number(p.total_sales || 0)]),
+      [],
+      ['Payment Method', 'Transactions', 'Total Collected'],
+      ...paymentMethods.map(p => [reportPaymentMethodLabel(p.payment_method), Number(p.transaction_count || 0), Number(p.total_sales || 0)])
     ];
     downloadCsv(`laporan-penjualan-${suffix}-${stamp}.csv`, rows);
   }
@@ -258,7 +282,8 @@ function renderSalesTab(){
   const gSales = sum.gross_sales || 0;
   const nSales = sum.net_sales || 0;
   const tOrders = sum.total_orders || 0;
-  const tRefund = sum.total_discount || 0; // Using discount as proxy for refund in MVP
+  const tDiscount = sum.total_discount || 0;
+  const tRefund = sum.total_refund || sum.refund_total || 0;
   const tax = sum.total_tax || 0;
   const sc = sum.total_sc || 0;
 
@@ -266,13 +291,14 @@ function renderSalesTab(){
     +'<div class="kpi" style="--kc:var(--or)"><div class="kpi-lbl">Gross Sales</div><div class="kpi-val">'+fr(gSales).replace('Rp ','')+'</div><div class="kpi-sub">'+currentReportFilter+'</div></div>'
     +'<div class="kpi" style="--kc:var(--gn)"><div class="kpi-lbl">Net Sales</div><div class="kpi-val">'+fr(nSales).replace('Rp ','')+'</div><div class="kpi-sub">Setelah diskon</div></div>'
     +'<div class="kpi" style="--kc:var(--bl)"><div class="kpi-lbl">Total Transaksi</div><div class="kpi-val">'+tOrders+'</div><div class="kpi-sub">Total order lunas</div></div>'
-    +'<div class="kpi" style="--kc:var(--rd)"><div class="kpi-lbl">Total Diskon</div><div class="kpi-val">'+fr(tRefund).replace('Rp ','')+'</div><div class="kpi-sub">Nilai potongan</div></div>'
+    +'<div class="kpi" style="--kc:var(--rd)"><div class="kpi-lbl">Total Refund</div><div class="kpi-val">'+fr(tRefund).replace('Rp ','')+'</div><div class="kpi-sub">Refund diproses</div></div>'
     +'</div>';
 
   var rows=[
     ['Gross Sales', fr(gSales).replace('Rp ',''),false,false],
-    ['Diskon', fr(tRefund).replace('Rp ',''),false,true],
-    ['Net Sales', fr(nSales - tax - sc).replace('Rp ',''),true,false],
+    ['Diskon', fr(tDiscount).replace('Rp ',''),false,true],
+    ['Refund', fr(tRefund).replace('Rp ',''),false,true],
+    ['Net Sales', fr(nSales).replace('Rp ',''),true,false],
     ['Pajak', fr(tax).replace('Rp ',''),false,false],
     ['Service Charge', fr(sc).replace('Rp ',''),false,false],
     ['Total Collected', fr(nSales).replace('Rp ',''),true,false],
@@ -298,11 +324,20 @@ function renderSalesTab(){
     pmHtml+='<tr><td style="display:flex;align-items:center;gap:7px"><span style="width:7px;height:7px;border-radius:50%;background:'+c+';display:inline-block"></span>'+(p.order_type||'Lainnya').toUpperCase()+'</td><td>'+p.order_count+'</td><td class="mono bold">'+fr(p.total_sales)+'</td></tr>';
   });
 
+  const paymentMethods = reportData.sales.byPaymentMethod || [];
+  var paymentHtml = paymentMethods.length === 0 ? '<tr><td colspan="3" style="text-align:center">Belum ada data</td></tr>' : '';
+  paymentMethods.forEach(function(p, i){
+    const colors = ['#22C55E', '#3B82F6', '#F59E0B', '#A855F7', '#14B8A6'];
+    const c = colors[i % colors.length];
+    paymentHtml+='<tr><td style="display:flex;align-items:center;gap:7px"><span style="width:7px;height:7px;border-radius:50%;background:'+c+';display:inline-block"></span>'+reportPaymentMethodLabel(p.payment_method)+'</td><td>'+p.transaction_count+'</td><td class="mono bold">'+fr(p.total_sales)+'</td></tr>';
+  });
+
   return kpiHtml
     +'<div class="two-col">'
     +'<div class="card"><div class="card-h"><div class="card-t">Ringkasan Penjualan</div></div><div>'+rowsHtml+'</div></div>'
     +'<div style="display:flex;flex-direction:column;gap:18px">'
     +'<div class="card"><div class="card-h"><div class="card-t">Per Tipe Pesanan</div></div><div class="tbl-wrap"><table><thead><tr><th>Tipe Order</th><th>Txn</th><th>Total Revenue</th></tr></thead><tbody>'+pmHtml+'</tbody></table></div></div>'
+    +'<div class="card"><div class="card-h"><div class="card-t">Per Metode Pembayaran</div></div><div class="tbl-wrap"><table><thead><tr><th>Metode</th><th>Txn</th><th>Total Collected</th></tr></thead><tbody>'+paymentHtml+'</tbody></table></div></div>'
     +'</div></div>';
 }
 

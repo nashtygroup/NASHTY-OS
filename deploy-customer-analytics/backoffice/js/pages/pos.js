@@ -209,6 +209,10 @@ PAGES['pos-receipt'] = async () => {
     receiptPhone: '031-8123456', 
     receiptAddress: 'Galaxy Mall Lt. 3, Surabaya', 
     receiptFooter: "IT AIN'T TASTY IF IT AIN'T NASHTY\\nIG: @nashtychicken | WA: 081234567890",
+    receiptLogo: '',
+    receiptQr: '',
+    receiptReviewQr: '',
+    receiptWaQr: '',
     receiptCopies: '2',
     receiptLoyalty: true,
     receiptReview: true,
@@ -221,8 +225,44 @@ PAGES['pos-receipt'] = async () => {
     }
   } catch (e) {}
 
+  const escAttr = value => String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  const isQrAsset = id => /Qr$/.test(id);
+  const assetThumb = (id, value) => value ? `<img id="${id}Thumb" src="${escAttr(value)}" style="max-width:${isQrAsset(id) ? '86px' : '116px'};max-height:${isQrAsset(id) ? '86px' : '64px'};object-fit:contain;border:1px solid var(--brd2);border-radius:8px;background:#fff;padding:6px">` : `<div id="${id}Thumb" style="height:${isQrAsset(id) ? '86px' : '64px'};display:flex;align-items:center;justify-content:center;border:1px dashed var(--brd2);border-radius:8px;color:var(--txt3);font-size:12px;background:var(--sf2)">Belum ada file</div>`;
+  window.uploadReceiptAsset = (id, input) => {
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|jpg|webp|svg\+xml)$/.test(file.type)) {
+      input.value = '';
+      return toast('Format harus PNG, JPG, WebP, atau SVG', 'err');
+    }
+    if (file.size > 300 * 1024) {
+      input.value = '';
+      return toast('Ukuran gambar maksimal 300 KB', 'err');
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result || '';
+      const target = document.getElementById(id);
+      if (target) target.value = dataUrl;
+      const thumb = document.getElementById(id + 'Thumb');
+      if (thumb) thumb.outerHTML = assetThumb(id, dataUrl);
+      refreshReceiptPreview();
+    };
+    reader.readAsDataURL(file);
+  };
+  window.clearReceiptAsset = id => {
+    const target = document.getElementById(id);
+    if (target) target.value = '';
+    const file = document.getElementById(id + 'File');
+    if (file) file.value = '';
+    const thumb = document.getElementById(id + 'Thumb');
+    if (thumb) thumb.outerHTML = assetThumb(id, '');
+    refreshReceiptPreview();
+  };
+
   const sampleReceipt = {
     no: '20260629-0001',
+    queueNo: '1',
     date: '2026-06-29 12:50 WIB',
     cashier: 'System',
     type: 'dine',
@@ -245,6 +285,10 @@ PAGES['pos-receipt'] = async () => {
       receiptPhone: value('receiptPhone', settings.receiptPhone),
       receiptAddress: value('receiptAddress', settings.receiptAddress),
       receiptFooter: value('receiptFooter', settings.receiptFooter),
+      receiptLogo: value('receiptLogo', settings.receiptLogo),
+      receiptQr: value('receiptQr', settings.receiptQr),
+      receiptReviewQr: value('receiptReviewQr', settings.receiptReviewQr),
+      receiptWaQr: value('receiptWaQr', settings.receiptWaQr),
       receiptLoyalty: document.getElementById('receiptLoyalty')?.checked ?? settings.receiptLoyalty,
       receiptReview: document.getElementById('receiptReview')?.checked ?? settings.receiptReview,
       receiptWa: document.getElementById('receiptWa')?.checked ?? settings.receiptWa
@@ -258,6 +302,10 @@ PAGES['pos-receipt'] = async () => {
       receiptPhone: document.getElementById('receiptPhone').value,
       receiptAddress: document.getElementById('receiptAddress').value,
       receiptFooter: document.getElementById('receiptFooter').value,
+      receiptLogo: document.getElementById('receiptLogo').value,
+      receiptQr: document.getElementById('receiptQr').value,
+      receiptReviewQr: document.getElementById('receiptReviewQr').value,
+      receiptWaQr: document.getElementById('receiptWaQr').value,
       receiptCopies: document.getElementById('receiptCopies').value,
       receiptLoyalty: document.getElementById('receiptLoyalty').checked,
       receiptReview: document.getElementById('receiptReview').checked,
@@ -292,6 +340,12 @@ PAGES['pos-receipt'] = async () => {
  <div class="card-h"><div class="card-t">Cetak & Logo</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:12px">
  <div class="fld"><label>Jumlah Salinan</label><select id="receiptCopies"><option ${settings.receiptCopies==='1'?'selected':''}>1</option><option ${settings.receiptCopies==='2'?'selected':''}>2</option><option ${settings.receiptCopies==='3'?'selected':''}>3</option></select></div>
+ <div class="form-grid form-2">
+ <div class="fld"><label>Logo Atas Struk</label><input id="receiptLogo" type="hidden" value="${escAttr(settings.receiptLogo || '')}"><input id="receiptLogoFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadReceiptAsset('receiptLogo', this)"><div style="margin-top:8px">${assetThumb('receiptLogo', settings.receiptLogo)}</div><button class="btn" type="button" style="margin-top:8px;width:100%;justify-content:center" onclick="clearReceiptAsset('receiptLogo')">Hapus Logo</button></div>
+ <div class="fld"><label>QR Loyalty Bawah</label><input id="receiptQr" type="hidden" value="${escAttr(settings.receiptQr || '')}"><input id="receiptQrFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadReceiptAsset('receiptQr', this)"><div style="margin-top:8px">${assetThumb('receiptQr', settings.receiptQr)}</div><button class="btn" type="button" style="margin-top:8px;width:100%;justify-content:center" onclick="clearReceiptAsset('receiptQr')">Hapus QR</button></div>
+ <div class="fld"><label>QR Google Review</label><input id="receiptReviewQr" type="hidden" value="${escAttr(settings.receiptReviewQr || '')}"><input id="receiptReviewQrFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadReceiptAsset('receiptReviewQr', this)"><div style="margin-top:8px">${assetThumb('receiptReviewQr', settings.receiptReviewQr)}</div><button class="btn" type="button" style="margin-top:8px;width:100%;justify-content:center" onclick="clearReceiptAsset('receiptReviewQr')">Hapus QR Review</button></div>
+ <div class="fld"><label>QR WhatsApp</label><input id="receiptWaQr" type="hidden" value="${escAttr(settings.receiptWaQr || '')}"><input id="receiptWaQrFile" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadReceiptAsset('receiptWaQr', this)"><div style="margin-top:8px">${assetThumb('receiptWaQr', settings.receiptWaQr)}</div><button class="btn" type="button" style="margin-top:8px;width:100%;justify-content:center" onclick="clearReceiptAsset('receiptWaQr')">Hapus QR WhatsApp</button></div>
+ </div>
  <div style="display:flex;flex-direction:column;gap:8px">
  <div class="toggle-row">
  <div class="toggle-info"><div class="tl">QR Loyalty Program</div></div>

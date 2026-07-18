@@ -167,15 +167,21 @@
     }
 
     async function loadPosSettings() {
-      window.POS_SETTINGS = { taxRate: 11, serviceCharge: 5, rounding: 'none' };
+      window.POS_SETTINGS_READY = false;
+      window.POS_SETTINGS = { taxEnabled: true, taxRate: 11, serviceChargeEnabled: true, serviceCharge: 5, rounding: 'none' };
       try {
         const res = await API.settings.getAll();
         if (res && res.settings) {
           window.POS_SETTINGS = { ...window.POS_SETTINGS, ...res.settings };
+          window.POS_SETTINGS_READY = true;
+          return true;
         }
       } catch (error) {
-        console.warn('Gagal memuat pengaturan POS, menggunakan default:', error);
+        console.warn('Gagal memuat pengaturan POS:', error);
       }
+      if (window.NashtyCloud?.enabled) return false;
+      window.POS_SETTINGS_READY = true;
+      return true;
     }
     
     async function showPettyCashModal(staff) {
@@ -475,23 +481,39 @@
       document.head.appendChild(style);
     }
 
-    function showEndShiftModal() {
+    async function showEndShiftModal() {
       ensureEndShiftModalStyles();
       const modal = document.createElement('div');
       modal.id = 'end-shift-modal';
       modal.className = 'shift-modal-overlay';
       
       const shift = API.session.shift;
-      const startCash = shift.start_cash || 0;
       const fr = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
+      let cashPreview = {
+        openingCash: Math.max(0, Number(shift.start_cash ?? shift.opening_cash ?? shift.openingCash ?? 0)),
+        pettyCash: Math.max(0, Number(shift.petty_cash ?? shift.pettyCash ?? 0)),
+        cashCollected: 0,
+        expectedCash: Math.max(0, Number(shift.start_cash ?? shift.opening_cash ?? shift.openingCash ?? 0)) + Math.max(0, Number(shift.petty_cash ?? shift.pettyCash ?? 0)),
+      };
+      try {
+        cashPreview = await API.shifts.cashPreview(API.session.shiftId);
+      } catch (err) {
+        console.warn('Failed to preview expected shift cash:', err);
+      }
+      const pettyCash = Math.max(0, Number(shift.petty_cash ?? shift.pettyCash ?? 0));
+      const expectedCash = cashPreview.expectedCash;
       
       modal.innerHTML = `
         <div class="shift-modal" role="dialog" aria-modal="true" aria-labelledby="end-shift-title">
-          <h2 id="end-shift-title">Settlement</h2>
+          <h2 id="end-shift-title">Tutup Shift</h2>
           <p class="shift-modal-sub">Hitung uang di laci kasir untuk menutup shift</p>
           <div class="shift-cash-box">
             <span>Petty Cash Sisa</span>
-            <strong>${fr(shift.petty_cash || 0)}</strong>
+            <strong>${fr(pettyCash)}</strong>
+          </div>
+          <div class="shift-cash-box">
+            <span>Cash Yang Diharapkan</span>
+            <strong>${fr(expectedCash)}</strong>
           </div>
           <div class="shift-field">
             <label for="end-cash-input">Uang Akhir (End Cash)</label>
@@ -504,7 +526,7 @@
           </div>
           <div class="shift-actions">
             <button id="cancel-end-shift-btn" class="shift-btn secondary">Batal</button>
-            <button id="confirm-end-shift-btn" class="shift-btn danger">Settlement</button>
+            <button id="confirm-end-shift-btn" class="shift-btn danger">Tutup Shift</button>
           </div>
         </div>
       `;
@@ -553,12 +575,17 @@
       
       const fr = (n) => 'Rp ' + Math.round(n).toLocaleString('id-ID');
       const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const startTime = new Date(shift.started_at || shift.startedAt || Date.now());
-      const endTime = new Date(shift.ended_at || shift.endedAt || Date.now());
+      function shiftCashValue(shift, snakeKey, camelKey) {
+        return Math.max(0, Number(shift[snakeKey] ?? shift[camelKey] ?? 0));
+      }
+      const cashierName = shift.user_name || shift.userName || shift.cashier_name || shift.cashierName || currentUser?.name || API.session?.user?.name || 'Kasir';
+      const startTime = new Date(shift.started_at || shift.startedAt || shift.created_at || Date.now());
+      const endTime = new Date(shift.ended_at || shift.endedAt || shift.closed_at || shift.closedAt || Date.now());
       const duration = Math.round((endTime - startTime) / 1000 / 60); // minutes
       
-      const expectedCash = shift.expected_cash ?? shift.expectedCash ?? 0;
-      const actualCash = shift.end_cash ?? shift.endCash ?? 0;
+      const expectedCash = shiftCashValue(shift, 'expected_cash', 'expectedCash');
+      const actualCash = shiftCashValue(shift, 'closing_cash', 'closingCash') || shiftCashValue(shift, 'end_cash', 'endCash');
+      const pettyCash = shiftCashValue(shift, 'petty_cash', 'pettyCash');
       const variance = shift.variance ?? (actualCash - expectedCash);
       const varianceClass = variance >= 0 ? '#10b981' : '#dc2626';
       const varianceLabel = variance >= 0 ? 'Lebih' : 'Kurang';
@@ -568,7 +595,7 @@
           <div style="text-align: center; margin-bottom: 24px; padding-bottom: 24px; border-bottom: 2px solid #e5e7eb;">
             <h2 style="margin: 0 0 8px 0; font-size: 24px; font-weight: 700; color: #1a1a1a;">📊 Laporan Shift</h2>
             <p style="margin: 0; font-size: 14px; color: #666;">${shift.outlet_name || 'NASHTY POS'}</p>
-            <p style="margin: 4px 0 0 0; font-size: 12px; color: #999;">Kasir: ${shift.user_name || 'Unknown'}</p>
+            <p style="margin: 4px 0 0 0; font-size: 12px; color: #999;">Kasir: ${cashierName}</p>
           </div>
           
           <div style="background: #f9fafb; padding: 20px; border-radius: 12px; margin-bottom: 20px;">
@@ -594,7 +621,7 @@
             <div style="display: flex; flex-direction: column; gap: 12px;">
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-size: 14px; color: #047857;">Petty Cash Sisa:</span>
-                <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #065f46;">${fr(shift.petty_cash || 0)}</strong>
+                <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #065f46;">${fr(pettyCash)}</strong>
               </div>
               <div style="height: 1px; background: #10b981; margin: 8px 0;"></div>
               <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -622,7 +649,7 @@
           
           <div style="display: flex; gap: 12px; margin-top: 24px;">
             <button id="print-shift-report-btn" style="flex: 1; padding: 14px; background: #3b82f6; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;">
-              🖨️ Print / Save PDF
+              🖨️ Print Laporan
             </button>
             <button id="close-shift-report-btn" style="flex: 1; padding: 14px; background: #10b981; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer;">
               Selesai
@@ -642,7 +669,7 @@
         content.innerHTML = `
           <div class="shift-modal-kicker">${esc(shift.outlet_name || 'NASHTY POS')}</div>
           <h2 id="shift-report-title">Laporan Shift</h2>
-          <p class="shift-modal-sub">Kasir: ${esc(shift.user_name || 'Unknown')}</p>
+          <p class="shift-modal-sub">Kasir: ${esc(cashierName)}</p>
 
           <div class="shift-panel">
             <div class="shift-panel-title">Informasi Shift</div>
@@ -667,7 +694,7 @@
             <div class="shift-cash-list">
               <div class="shift-cash-row">
                 <span>Petty Cash Sisa</span>
-                <strong>${fr(shift.petty_cash || 0)}</strong>
+                <strong>${fr(pettyCash)}</strong>
               </div>
               <div class="shift-cash-row">
                 <span>Cash Yang Diharapkan</span>
@@ -689,7 +716,7 @@
           <div class="shift-actions">
             <button id="print-shift-report-btn" class="shift-btn primary">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-              Print / Save PDF
+              Print Laporan
             </button>
             <button id="close-shift-report-btn" class="shift-btn success">Selesai</button>
           </div>
@@ -709,19 +736,8 @@
     }
     
     async function printShiftReport() {
-      const printWindow = window.open('', '_blank');
-      if (!printWindow) return toast('Popup diblokir browser', 'err');
-      printWindow.document.write('<!doctype html><title>Laporan POS NASHTY</title><p>Memuat laporan...</p>');
-      printWindow.document.close();
-
-      if (!lastLaporanSummary && typeof renderLaporan === 'function') await renderLaporan();
-      printWindow.document.open();
-      printWindow.document.write(typeof laporanPrintHtml === 'function' ? laporanPrintHtml() : '<!doctype html><title>Laporan POS NASHTY</title><p>Laporan belum tersedia.</p>');
-      printWindow.document.close();
-      printWindow.focus();
-      setTimeout(() => {
-        printWindow.print();
-      }, 250);
+      if (typeof printLaporan === 'function') await printLaporan();
+      else toast('Laporan belum tersedia.', 'err');
     }
     function doLogout() {
       // Check if there's an active shift

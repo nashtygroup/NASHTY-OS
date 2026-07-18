@@ -22,8 +22,10 @@ window.changeMEFilter = function(filter, btn) {
     b.style.background = 'transparent';
     b.style.color = 'var(--txt3)';
   });
-  btn.style.background = 'var(--or)';
-  btn.style.color = '#fff';
+  if (btn) {
+    btn.style.background = 'var(--or)';
+    btn.style.color = '#fff';
+  }
   toast('Memuat data ' + filter + '...');
   loadMEData(filter);
 };
@@ -38,7 +40,9 @@ PAGES['menu-engineering'] = async () => {
 <div class="ph">
   <div style="display:flex;align-items:center;justify-content:space-between">
     <div><div class="ph-title">Menu Engineering Analytics</div><div class="ph-sub">Stars · Plowhorses · Puzzles · Dogs — analisis profitabilitas vs popularitas</div></div>
-    <div style="display:flex;gap:8px">
+    <div style="display:flex;gap:8px;align-items:center">
+      <button class="btn" onclick="openCostFromMenuEngineering('/cost/menu')">Cost System</button>
+      <button class="btn" onclick="openCostFromMenuEngineering('/cost/settings')">Cost Settings</button>
       <div class="me-filters" style="display:flex;overflow:hidden;border-radius:8px;border:1px solid var(--brd2)">
         ${filterBtns}
       </div>
@@ -50,6 +54,10 @@ PAGES['menu-engineering'] = async () => {
   <div class="stab" onclick="switchMETab('categories',this)">Category Analysis</div>
 </div>
 <div id="me-body"></div>`;
+};
+
+window.openCostFromMenuEngineering = function(path) {
+  window.location.href = path || '/cost/';
 };
 
 window.switchMETab = function(tab, el) {

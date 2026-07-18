@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nashty-pos-v10-settlement-ui';
+const CACHE_NAME = 'nashty-pos-v11-receipt-copy';
 const ASSETS = [
   './',
   './index.html',

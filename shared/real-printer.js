@@ -5,6 +5,7 @@
 })(typeof window !== 'undefined' ? window : globalThis, function (root) {
   const SERVICE_UUID = '000018f0-0000-1000-8000-00805f9b34fb';
   const CHARACTERISTIC_UUID = '00002af1-0000-1000-8000-00805f9b34fb';
+  const BLUETOOTH_SLOTS_KEY = 'nashty:printer:bluetoothSlots';
   const ESC = '\x1b';
   const GS = '\x1d';
 
@@ -19,6 +20,19 @@
     const chunks = [];
     for (let offset = 0; offset < bytes.length; offset += size) chunks.push(bytes.slice(offset, offset + size));
     return chunks;
+  }
+
+  function readBluetoothSlots() {
+    try { return JSON.parse(root.localStorage?.getItem(BLUETOOTH_SLOTS_KEY) || '{}') || {}; }
+    catch { return {}; }
+  }
+
+  function writeBluetoothSlot(slot, device) {
+    try {
+      const slots = readBluetoothSlots();
+      slots[slot] = { id: device.id, name: device.name || '' };
+      root.localStorage?.setItem(BLUETOOTH_SLOTS_KEY, JSON.stringify(slots));
+    } catch {}
   }
 
   class RealPrinter {
@@ -45,14 +59,28 @@
         acceptAllDevices: true,
         optionalServices: [SERVICE_UUID]
       });
+      return this.connectBluetoothDevice(device, slot, true);
+    }
+
+    async connectSavedBluetooth(slot = 'default') {
+      if (!this.capabilities.bluetooth || typeof root.navigator.bluetooth.getDevices !== 'function') return null;
+      const saved = readBluetoothSlots()[slot];
+      const devices = await root.navigator.bluetooth.getDevices();
+      const device = saved?.id
+        ? devices.find(item => item.id === saved.id)
+        : (devices.length === 1 ? devices[0] : null);
+      return device ? this.connectBluetoothDevice(device, slot, true) : null;
+    }
+
+    async connectBluetoothDevice(device, slot = 'default', remember = true) {
       if (!device.gatt) throw new Error('Perangkat tidak menyediakan koneksi GATT.');
-      if (device.gatt.connected) device.gatt.disconnect();
       const server = await device.gatt.connect();
       const service = await server.getPrimaryService(SERVICE_UUID);
       const characteristic = await service.getCharacteristic(CHARACTERISTIC_UUID);
       this.characteristic = characteristic;
       this.bluetoothDevice = device;
       this.bluetoothPrinters[slot] = { device, characteristic };
+      if (remember) writeBluetoothSlot(slot, device);
       return device.name || 'Bluetooth Printer';
     }
 
@@ -70,7 +98,7 @@
     async writeBluetooth(bytes, slot = 'default') {
       let characteristic = this.bluetoothPrinters[slot]?.characteristic || (slot === 'default' ? this.characteristic : null);
       if (!characteristic) {
-        await this.connectBluetooth(slot);
+        await this.connectSavedBluetooth(slot) || await this.connectBluetooth(slot);
         characteristic = this.bluetoothPrinters[slot]?.characteristic || (slot === 'default' ? this.characteristic : null);
       }
       for (const chunk of chunkBytes(bytes, 20)) {

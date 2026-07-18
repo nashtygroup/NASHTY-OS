@@ -120,7 +120,7 @@
     ];
 
     /* ── STATE ── */
-    let cart = [], curCat = 'main', discount = 0, curMember = null, curMemberPhone = null, orderType = 'dine', guestCount = 1;
+    let cart = [], curCat = 'main', discount = 0, curMember = null, curMemberPhone = null, curMemberId = null, orderType = 'dine', guestCount = 1;
     let favorites = new Set();
     try {
       const savedFavs = localStorage.getItem('nashty_favorites');
@@ -128,17 +128,15 @@
     } catch (e) {}
     let selTxn = null, histFilter = 'all', histQ = '', voidArr = [], pmSel = 'cash', cashIn = '', lastPaidTxn = null, lastLaporanSummary = null;
     var REFUNDS = [];
-    let memInput = '', memMode = 'npd';
+    let memInput = '', memMode = 'npd', memSearchResults = [];
     const fr = n => 'Rp ' + n.toLocaleString('id-ID');
     const frS = n => 'Rp ' + n.toLocaleString('id-ID');
     const pad = n => String(n).padStart(2, '0');
-    const MEMBERS = { '08123456789': { name: 'Ahmad Sudirman', phone: '0812-3456-789', seg: 'vip', v: 34, sp: 3240000 }, '08578765432': { name: 'Rina Kusuma', phone: '0857-8765-432', seg: 'loyal', v: 16, sp: 1120000 }, '08781234567': { name: 'Doni Prasetyo', phone: '0878-1234-567', seg: 'regular', v: 5, sp: 345000 } };
     if (window.NashtyCloud?.enabled) {
       STAFF.length = 0;
       CATS = [];
       MENU = [];
       HISTORY = [];
-      for (const phone of Object.keys(MEMBERS)) delete MEMBERS[phone];
     }
     const SEG = { vip: ['s-vip', '⭐ VIP'], loyal: ['s-loy', 'Loyal'], regular: ['s-reg', 'Reguler'], new: ['s-new', 'Baru'] };
     function icoColor(cat) { if (cat === 'bar') return '#3B82F6'; if (cat === 'dessert') return '#A855F7'; if (cat === 'addon') return '#22C55E'; return '#E4540C'; }

@@ -30,7 +30,7 @@
     function clearCart() {
       cart = []; discount = 0; curMember = null; curMemberPhone = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
-      document.getElementById('tbl-no').value = '';
+      resetOrderType();
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
     function chgGuest(delta) {
@@ -45,12 +45,19 @@
       const m = { 'dine': '', 'take': 'Take Away', 'gofood': 'GoFood', 'grabfood': 'GrabFood', 'shopee': 'ShopeeFood' };
       document.getElementById('tbl-no').value = m[t] || '';
     }
+    function resetOrderType() {
+      orderType = 'dine';
+      document.querySelectorAll('.obt').forEach(b => b.classList.remove('act'));
+      document.querySelector('[data-order-type="dine"]')?.classList.add('act');
+      document.getElementById('tbl-no').value = '';
+    }
     function calcT() {
       const sub = cart.reduce((s, i) => s + i.p * i.qty, 0);
       const disc = Math.min(discount, sub); const base = sub - disc;
       const settings = window.POS_SETTINGS || { taxRate: 11, serviceCharge: 5, rounding: 'none' };
-      const taxRate = Number(settings.taxRate ?? 11);
-      const serviceRate = Number(settings.serviceCharge ?? 5);
+      const settingOn = (value, fallback = true) => value === undefined || value === null ? fallback : value !== false && value !== 'false' && value !== 0 && value !== '0';
+      const taxRate = settingOn(settings.taxEnabled, true) ? Number(settings.taxRate ?? 11) : 0;
+      const serviceRate = settingOn(settings.serviceChargeEnabled, settingOn(settings.service_charge_enabled, Number(settings.serviceCharge ?? 5) > 0)) ? Number(settings.serviceCharge ?? 5) : 0;
       const tax = Math.round(base * taxRate / 100);
       const svc = Math.round(base * serviceRate / 100);
       const rawGrand = base + tax + svc;
@@ -114,6 +121,8 @@
       const serviceLabel = document.getElementById('t-svc-label');
       if (taxLabel) taxLabel.textContent = `Pajak (${taxRate}%)`;
       if (serviceLabel) serviceLabel.textContent = `Service (${serviceRate}%)`;
+      if (taxLabel?.parentElement) taxLabel.parentElement.style.display = tax > 0 ? 'flex' : 'none';
+      if (serviceLabel?.parentElement) serviceLabel.parentElement.style.display = svc > 0 ? 'flex' : 'none';
       document.getElementById('t-tot').textContent = fr(grand);
       totEl.style.display = 'block'; subRow.style.display = 'flex';
       payBtn.disabled = false;

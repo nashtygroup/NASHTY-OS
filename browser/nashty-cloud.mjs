@@ -164,7 +164,7 @@ window.NashtyCloud = Object.freeze({
   },
   async getKdsOrders() {
     const { data, error } = await requireClient().from('orders')
-      .select('id,order_number,order_type,table_number,created_at,order_status,staff_id,order_items(id,product_name,quantity,notes,kitchen_status,order_item_modifiers(option_name,unit_price,quantity,kind,group_name))')
+      .select('id,order_number,order_type,table_number,created_at,order_status,staff_id,order_items(id,product_id,product_name,quantity,notes,kitchen_status,products(production_time_minutes),order_item_modifiers(option_name,unit_price,quantity,kind,group_name))')
       .in('order_status', ['confirmed', 'preparing', 'ready']).order('created_at');
     if (error) throw error;
     return (data ?? []).map((order) => ({
@@ -177,6 +177,7 @@ window.NashtyCloud = Object.freeze({
         ...item,
         product_name: item.product_name || 'Item',
         quantity: Number(item.quantity) || 1,
+        production_time: Number(item.products?.production_time_minutes) || 10,
         modifiers: (item.order_item_modifiers || []).map((modifier) => ({
           optionName: modifier.option_name,
           groupName: modifier.group_name,

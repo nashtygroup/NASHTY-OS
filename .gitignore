@@ -20,6 +20,8 @@ ULTIMATE_NOTES.md
 .env.local
 .env.production
 *.env.backup
+firebase-service-account*.json
+*firebase-adminsdk*.json
 
 # Editor files
 .vscode/

@@ -77,7 +77,7 @@ function render(){
     return;
   }
 
-  grid.innerHTML = list.map(o => buildCard(o)).join('');
+  grid.innerHTML = buildMasonryGrid(grid, list);
   grid.scrollTop = scrollY;
 
   // Re-attach swipe handlers
@@ -87,6 +87,52 @@ function render(){
 // ═══════════════════════════════════════════════════════
 // BUILD CARD
 // ═══════════════════════════════════════════════════════
+let lastKdsColumnCount = 0;
+
+function getGridColumnCount(grid){
+  const columns = getComputedStyle(grid).gridTemplateColumns;
+  const count = columns ? columns.split(' ').filter(Boolean).length : 1;
+  return Math.max(1, count);
+}
+
+function buildMasonryGrid(grid, list){
+  const columnCount = getGridColumnCount(grid);
+  lastKdsColumnCount = columnCount;
+  const columns = Array.from({ length: columnCount }, () => []);
+  const heights = Array.from({ length: columnCount }, () => 0);
+
+  list.forEach((order, index) => {
+    const columnIndex = index < columnCount
+      ? index
+      : heights.indexOf(Math.min(...heights));
+
+    columns[columnIndex].push(buildCard(order));
+    heights[columnIndex] += getEstimatedCardHeight(order);
+  });
+
+  return columns.map(cards =>
+    `<div class="kds-col">${cards.join('')}</div>`
+  ).join('');
+}
+
+function getEstimatedCardHeight(order){
+  return 100 + order.items.reduce((height, item) => {
+    const mods = (item.mods?.length || 0) + (item.addons?.length || 0);
+    return height + 36 + (mods ? 16 : 0) + (item.note ? 34 : 0);
+  }, 0);
+}
+
+window.addEventListener('resize', () => {
+  const grid = document.getElementById('kds-grid');
+  if(!grid || !ORDERS.length) return;
+
+  const columnCount = getGridColumnCount(grid);
+  if(columnCount === lastKdsColumnCount) return;
+
+  lastKdsColumnCount = columnCount;
+  render();
+});
+
 function buildCard(o){
   const sec     = getElapsed(o.startTs);
   const urg     = urgClass(sec, o);

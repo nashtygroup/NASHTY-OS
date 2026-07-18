@@ -16,7 +16,7 @@
 const API_BASE = window.NashtyCloud?.enabled ? '' : window.NashtyConfig.getApiBaseUrl();
 const CLOUD = window.NashtyCloud?.enabled ? window.NashtyCloud : null;
 const newIdempotencyKey = () => crypto.randomUUID();
-const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit' };
+const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit', transfer: 'Transfer', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', shopeefood: 'ShopeeFood' };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_IDLE_MS = 60 * 60 * 1000;
 let sessionIdleTimer = null;
@@ -40,6 +40,18 @@ function normalizeOrderType(value) {
   return ({ 'dine-in': 'dine', takeaway: 'take', take_away: 'take' })[value] || value || 'dine';
 }
 
+function normalizeOrderTypeForWrite(value) {
+  return ({ dine: 'dine-in', take: 'takeaway', shopee: 'shopeefood' })[value] || value || 'dine-in';
+}
+
+function normalizePaymentLabel(value) {
+  return PAYMENT_LABELS[String(value || '').trim().toLowerCase()] || value;
+}
+
+function normalizePaymentMethodForWrite(value) {
+  return ({ cash: 'tunai', shopee: 'shopee' })[String(value || '').trim().toLowerCase()] || value;
+}
+
 function numberOrZero(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : 0;
@@ -48,6 +60,126 @@ function numberOrZero(value) {
 function isoOrNow(value) {
   const date = new Date(value || Date.now());
   return Number.isNaN(date.getTime()) ? new Date().toISOString() : date.toISOString();
+}
+
+function normalizeShiftMoney(value) {
+  return Math.max(0, numberOrZero(value));
+}
+
+function normalizeShiftReportForUi(report, shiftSnapshot = {}) {
+  return {
+    ...shiftSnapshot,
+    ...report,
+    id: report.shiftId ?? report.shift_id ?? shiftSnapshot.id ?? shiftSnapshot.shiftId,
+    shiftId: report.shiftId ?? report.shift_id ?? shiftSnapshot.shiftId ?? shiftSnapshot.id,
+    user_name: report.user_name ?? report.userName ?? report.cashier_name ?? report.cashierName ?? shiftSnapshot.user_name ?? shiftSnapshot.userName ?? API.session.user?.name,
+    userName: report.userName ?? report.user_name ?? report.cashierName ?? report.cashier_name ?? shiftSnapshot.userName ?? shiftSnapshot.user_name ?? API.session.user?.name,
+    cashier_name: report.cashier_name ?? report.cashierName ?? shiftSnapshot.cashier_name ?? shiftSnapshot.cashierName ?? API.session.user?.name,
+    cashierName: API.session.user?.name ?? report.cashierName ?? report.cashier_name ?? shiftSnapshot.cashierName ?? shiftSnapshot.cashier_name,
+    outlet_name: report.outlet_name ?? report.outletName ?? shiftSnapshot.outlet_name ?? shiftSnapshot.outletName ?? storedNashtyOutlet?.name,
+    outletName: report.outletName ?? report.outlet_name ?? shiftSnapshot.outletName ?? shiftSnapshot.outlet_name ?? storedNashtyOutlet?.name,
+    started_at: report.started_at ?? report.startedAt ?? shiftSnapshot.started_at ?? shiftSnapshot.startedAt,
+    startedAt: report.startedAt ?? report.started_at ?? shiftSnapshot.startedAt ?? shiftSnapshot.started_at,
+    ended_at: report.ended_at ?? report.endedAt ?? new Date().toISOString(),
+    endedAt: report.endedAt ?? report.ended_at ?? new Date().toISOString(),
+    opening_cash: normalizeShiftMoney(report.opening_cash ?? report.openingCash ?? shiftSnapshot.opening_cash ?? shiftSnapshot.openingCash),
+    openingCash: normalizeShiftMoney(report.openingCash ?? report.opening_cash ?? shiftSnapshot.openingCash ?? shiftSnapshot.opening_cash),
+    petty_cash: normalizeShiftMoney(report.petty_cash ?? report.pettyCash ?? shiftSnapshot.petty_cash ?? shiftSnapshot.pettyCash),
+    pettyCash: normalizeShiftMoney(report.pettyCash ?? report.petty_cash ?? shiftSnapshot.pettyCash ?? shiftSnapshot.petty_cash),
+    closing_cash: normalizeShiftMoney(report.closing_cash ?? report.closingCash ?? report.closingCash ?? shiftSnapshot.closing_cash ?? shiftSnapshot.closingCash),
+    closingCash: normalizeShiftMoney(report.closingCash ?? report.closing_cash ?? report.closingCash ?? shiftSnapshot.closingCash ?? shiftSnapshot.closing_cash),
+    expected_cash: normalizeShiftMoney(report.expected_cash ?? report.expectedCash ?? shiftSnapshot.expected_cash ?? shiftSnapshot.expectedCash),
+    expectedCash: normalizeShiftMoney(report.expectedCash ?? report.expected_cash ?? shiftSnapshot.expectedCash ?? shiftSnapshot.expected_cash),
+  };
+}
+
+function normalizeNullableShiftMoney(value) {
+  return value === null || value === undefined ? null : normalizeShiftMoney(value);
+}
+
+function normalizeShiftHistoryForUi(row = {}) {
+  const openedBy = row.opened_by || row.openedBy || {};
+  const closedBy = row.closed_by || row.closedBy || {};
+  const shiftId = row.shift_id ?? row.shiftId ?? row.id;
+  const openingCash = normalizeShiftMoney(row.opening_cash ?? row.openingCash);
+  const pettyCash = normalizeShiftMoney(row.remaining_petty_cash ?? row.remainingPettyCash ?? row.petty_cash ?? row.pettyCash);
+  const paymentBreakdown = row.payment_breakdown || row.paymentBreakdown || {};
+  const cashCollected = normalizeShiftMoney(row.cash_collected ?? row.cashCollected ?? paymentBreakdown.tunai);
+  const expectedCash = normalizeNullableShiftMoney(row.expected_cash ?? row.expectedCash);
+  const actualClosingCash = normalizeNullableShiftMoney(row.actual_closing_cash ?? row.actualClosingCash ?? row.closing_cash ?? row.closingCash);
+  const variance = actualClosingCash === null || expectedCash === null
+    ? null
+    : normalizeNullableShiftMoney(row.variance);
+  return {
+    ...row,
+    id: shiftId,
+    shift_id: shiftId,
+    shiftId,
+    status: row.status || 'closed',
+    report_status: row.report_status || row.reportStatus || 'snapshot',
+    reportStatus: row.reportStatus || row.report_status || 'snapshot',
+    outlet_id: row.outlet_id ?? row.outletId,
+    outletId: row.outletId ?? row.outlet_id,
+    outlet_name: row.outlet_name ?? row.outletName ?? storedNashtyOutlet?.name ?? 'Outlet',
+    outletName: row.outletName ?? row.outlet_name ?? storedNashtyOutlet?.name ?? 'Outlet',
+    terminal_device_id: row.terminal_device_id ?? row.terminalDeviceId ?? null,
+    terminalDeviceId: row.terminalDeviceId ?? row.terminal_device_id ?? null,
+    staff_id: row.staff_id ?? row.staffId ?? openedBy.id ?? closedBy.id ?? null,
+    staffId: row.staffId ?? row.staff_id ?? openedBy.id ?? closedBy.id ?? null,
+    user_name: row.user_name ?? row.userName ?? row.staff_name ?? row.staffName ?? closedBy.name ?? openedBy.name ?? 'Kasir',
+    userName: row.userName ?? row.user_name ?? row.staffName ?? row.staff_name ?? closedBy.name ?? openedBy.name ?? 'Kasir',
+    staff_name: row.staff_name ?? row.staffName ?? closedBy.name ?? openedBy.name ?? 'Kasir',
+    staffName: row.staffName ?? row.staff_name ?? closedBy.name ?? openedBy.name ?? 'Kasir',
+    opened_by: { id: openedBy.id ?? row.staff_id ?? row.staffId ?? null, name: openedBy.name || row.opened_by_name || row.openedByName || row.user_name || row.userName || 'Kasir' },
+    openedBy: { id: openedBy.id ?? row.staff_id ?? row.staffId ?? null, name: openedBy.name || row.openedByName || row.opened_by_name || row.userName || row.user_name || 'Kasir' },
+    closed_by: closedBy.id || closedBy.name ? { id: closedBy.id ?? null, name: closedBy.name || 'Kasir' } : null,
+    closedBy: closedBy.id || closedBy.name ? { id: closedBy.id ?? null, name: closedBy.name || 'Kasir' } : null,
+    started_at: row.started_at ?? row.startedAt ?? row.opened_at ?? row.openedAt ?? null,
+    startedAt: row.startedAt ?? row.started_at ?? row.openedAt ?? row.opened_at ?? null,
+    ended_at: row.ended_at ?? row.endedAt ?? row.closed_at ?? row.closedAt ?? null,
+    endedAt: row.endedAt ?? row.ended_at ?? row.closedAt ?? row.closed_at ?? null,
+    order_count: normalizeShiftMoney(row.order_count ?? row.orderCount),
+    orderCount: normalizeShiftMoney(row.orderCount ?? row.order_count),
+    paid_order_count: normalizeShiftMoney(row.paid_order_count ?? row.paidOrderCount ?? row.order_count ?? row.orderCount),
+    paidOrderCount: normalizeShiftMoney(row.paidOrderCount ?? row.paid_order_count ?? row.orderCount ?? row.order_count),
+    open_bill_count: normalizeShiftMoney(row.open_bill_count ?? row.openBillCount),
+    openBillCount: normalizeShiftMoney(row.openBillCount ?? row.open_bill_count),
+    void_count: normalizeShiftMoney(row.void_count ?? row.voidCount),
+    voidCount: normalizeShiftMoney(row.voidCount ?? row.void_count),
+    gross_sales: normalizeShiftMoney(row.gross_sales ?? row.grossSales),
+    grossSales: normalizeShiftMoney(row.grossSales ?? row.gross_sales),
+    total_discount: normalizeShiftMoney(row.total_discount ?? row.totalDiscount),
+    totalDiscount: normalizeShiftMoney(row.totalDiscount ?? row.total_discount),
+    total_tax: normalizeShiftMoney(row.total_tax ?? row.totalTax),
+    totalTax: normalizeShiftMoney(row.totalTax ?? row.total_tax),
+    total_service_charge: normalizeShiftMoney(row.total_service_charge ?? row.totalServiceCharge),
+    totalServiceCharge: normalizeShiftMoney(row.totalServiceCharge ?? row.total_service_charge),
+    refund_total: normalizeShiftMoney(row.refund_total ?? row.refundTotal),
+    refundTotal: normalizeShiftMoney(row.refundTotal ?? row.refund_total),
+    net_collected: normalizeShiftMoney(row.net_collected ?? row.netCollected ?? row.total_sales ?? row.totalSales),
+    netCollected: normalizeShiftMoney(row.netCollected ?? row.net_collected ?? row.totalSales ?? row.total_sales),
+    booked_sales: normalizeShiftMoney(row.booked_sales ?? row.bookedSales),
+    bookedSales: normalizeShiftMoney(row.bookedSales ?? row.booked_sales),
+    total_sales: normalizeShiftMoney(row.total_sales ?? row.totalSales ?? row.net_collected ?? row.netCollected ?? row.booked_sales ?? row.bookedSales),
+    totalSales: normalizeShiftMoney(row.totalSales ?? row.total_sales ?? row.netCollected ?? row.net_collected ?? row.bookedSales ?? row.booked_sales),
+    payment_breakdown: paymentBreakdown,
+    paymentBreakdown,
+    opening_cash: openingCash,
+    openingCash,
+    remaining_petty_cash: pettyCash,
+    remainingPettyCash: pettyCash,
+    petty_cash: pettyCash,
+    pettyCash,
+    cash_collected: cashCollected,
+    cashCollected,
+    expected_cash: expectedCash,
+    expectedCash,
+    actual_closing_cash: actualClosingCash,
+    actualClosingCash,
+    closing_cash: actualClosingCash,
+    closingCash: actualClosingCash,
+    variance,
+  };
 }
 
 function localDateKey(date) {
@@ -60,11 +192,20 @@ function dashboardChartDays(range) {
   return range === 'today' ? 2 : range === 'all' ? 30 : range === '30d' ? 30 : 7;
 }
 
-function dashboardChartDates(range, dateTo) {
+function dashboardCustomChartDays(dateFrom, dateTo) {
+  const from = new Date(`${dateFrom || dateTo || localDateKey(new Date())}T00:00:00`);
+  const to = new Date(`${dateTo || dateFrom || localDateKey(new Date())}T00:00:00`);
+  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return 7;
+  const diff = Math.floor((to - from) / 86400000) + 1;
+  return Math.min(Math.max(diff, 1), 60);
+}
+
+function dashboardChartDates(range, dateTo, dateFrom) {
   const end = new Date(`${dateTo || localDateKey(new Date())}T00:00:00`);
   const safeEnd = Number.isNaN(end.getTime()) ? new Date() : end;
   const dates = [];
-  for (let i = dashboardChartDays(range) - 1; i >= 0; i -= 1) {
+  const days = range === 'custom' ? dashboardCustomChartDays(dateFrom, dateTo) : dashboardChartDays(range);
+  for (let i = days - 1; i >= 0; i -= 1) {
     const day = new Date(safeEnd);
     day.setDate(safeEnd.getDate() - i);
     dates.push(localDateKey(day));
@@ -73,7 +214,7 @@ function dashboardChartDates(range, dateTo) {
 }
 
 function dashboardChartRange(url) {
-  const dates = dashboardChartDates(url.searchParams.get('range'), url.searchParams.get('dateTo'));
+  const dates = dashboardChartDates(url.searchParams.get('range'), url.searchParams.get('dateTo'), url.searchParams.get('dateFrom'));
   return {
     dates,
     from: `${dates[0]}T00:00:00.000Z`,
@@ -90,11 +231,13 @@ function normalizeCloudOrder(order) {
     order_type: normalizeOrderType(order.order_type),
     created_at: isoOrNow(order.created_at),
     cashier_name: order.cashier_name || order.staff_name || 'System',
-    payment_method: order.payment_method || PAYMENT_LABELS[payment.method] || payment.method || 'Belum dibayar',
+    payment_method: normalizePaymentLabel(order.payment_method) || normalizePaymentLabel(payment.method) || 'Belum dibayar',
     subtotal: numberOrZero(order.subtotal),
     discount: numberOrZero(order.discount),
     tax: numberOrZero(order.tax),
+    taxRateBps: order.tax_rate_bps,
     service_charge: numberOrZero(order.service_charge),
+    serviceChargeRateBps: order.service_charge_rate_bps,
     total: numberOrZero(order.total),
     guest_count: numberOrZero(order.guest_count),
     guestCount: numberOrZero(order.guest_count ?? order.guestCount),
@@ -112,11 +255,38 @@ function normalizeCloudOrder(order) {
 }
 
 async function cloudSettings() {
-  const { data, error } = await CLOUD.client.from('settings').select('key,value').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`);
-  if (error) throw error;
-  const settings = {};
-  for (const entry of data || []) settings[entry.key] = entry.value;
+  const [settingsResult, outletResult] = await Promise.all([
+    CLOUD.client.from('settings').select('key,value,outlet_id').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`),
+    API.session.outletId
+      ? CLOUD.client.from('outlets').select('tax_enabled,tax_rate_bps,service_charge_enabled,service_charge_rate_bps').eq('id', API.session.outletId).maybeSingle()
+      : { data: null, error: null },
+  ]);
+  if (settingsResult.error) throw settingsResult.error;
+  if (outletResult.error) throw outletResult.error;
+  const settings = applyCloudOutletFeeSettings(mergeCloudSettings(settingsResult.data || []), outletResult.data);
   return { success: true, settings, paymentMethods: Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [] };
+}
+
+function mergeCloudSettings(rows) {
+  const settings = {};
+  for (const entry of rows || []) {
+    if (entry.outlet_id === null || entry.outlet_id === undefined) settings[entry.key] = entry.value;
+  }
+  for (const entry of rows || []) {
+    if (entry.outlet_id === API.session.outletId) settings[entry.key] = entry.value;
+  }
+  return settings;
+}
+
+function applyCloudOutletFeeSettings(settings, outlet) {
+  if (!outlet) return settings;
+  return {
+    ...settings,
+    taxEnabled: Boolean(outlet.tax_enabled),
+    taxRate: numberOrZero(outlet.tax_rate_bps) / 100,
+    serviceChargeEnabled: Boolean(outlet.service_charge_enabled),
+    serviceCharge: numberOrZero(outlet.service_charge_rate_bps) / 100,
+  };
 }
 
 async function cloudDashboard(url) {
@@ -320,6 +490,55 @@ async function cloudRecentOrders(url) {
   return { success: true, orders, data: orders };
 }
 
+async function cloudShiftCashPreview(shiftId) {
+  const { data: shift, error: shiftError } = await CLOUD.client
+    .from('shifts')
+    .select('id,opening_cash,petty_cash,started_at,staff_id')
+    .eq('id', shiftId)
+    .maybeSingle();
+  if (shiftError) throw shiftError;
+  if (!shift) throw new Error('Open shift was not found');
+
+  const { data: payments, error: paymentsError } = await CLOUD.client
+    .from('payments')
+    .select('amount,change_amount,method,refund_payments(amount),orders!inner(shift_id,order_status)')
+    .eq('method', 'tunai')
+    .eq('orders.shift_id', shiftId);
+  let cashCollected = 0;
+  if (!paymentsError && Array.isArray(payments)) {
+    cashCollected = payments.reduce((sum, payment) => {
+      const refunded = (payment.refund_payments || [])
+        .reduce((refundSum, refundPayment) => refundSum + normalizeShiftMoney(refundPayment.amount), 0);
+      return sum + normalizeShiftMoney(payment.amount) - normalizeShiftMoney(payment.change_amount) - refunded;
+    }, 0);
+  } else {
+    const { data: orders, error: ordersError } = await CLOUD.client
+      .from('orders')
+      .select('payments(amount,change_amount,method,refund_payments(amount))')
+      .eq('shift_id', shiftId)
+      .not('order_status', 'in', '(voided,cancelled)');
+    if (ordersError) throw (paymentsError || ordersError);
+    cashCollected = (orders || []).flatMap((order) => order.payments || [])
+      .filter((payment) => payment.method === 'tunai')
+      .reduce((sum, payment) => {
+        const refunded = (payment.refund_payments || [])
+          .reduce((refundSum, refundPayment) => refundSum + normalizeShiftMoney(refundPayment.amount), 0);
+        return sum + normalizeShiftMoney(payment.amount) - normalizeShiftMoney(payment.change_amount) - refunded;
+      }, 0);
+  }
+
+  const openingCash = normalizeShiftMoney(shift.opening_cash);
+  const pettyCash = normalizeShiftMoney(shift.petty_cash);
+  return {
+    openingCash,
+    pettyCash,
+    cashCollected: normalizeShiftMoney(cashCollected),
+    expectedCash: openingCash + cashCollected + pettyCash,
+    startedAt: shift.started_at,
+    staffId: shift.staff_id,
+  };
+}
+
 async function cloudCatalog(kind) {
   const table = kind === 'categories' ? 'categories' : 'products';
   let query = CLOUD.client.from(table).select('*').is('deleted_at', null).order(kind === 'categories' ? 'display_order' : 'name');
@@ -394,7 +613,7 @@ function cloudDateRange(url) {
 async function cloudReportOrders(url) {
   const range = cloudDateRange(url);
   let query = CLOUD.client.from('orders')
-    .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,order_items(product_id,product_name,quantity,unit_price,subtotal,created_at,updated_at,kitchen_status)')
+    .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,kds_auto_completed,payments(method,amount,change_amount),order_items(product_id,product_name,quantity,unit_price,subtotal,created_at,updated_at,kitchen_status,kds_auto_completed)')
     .is('deleted_at', null);
   if (range?.from) query = query.gte('created_at', range.from);
   if (range?.to) query = query.lte('created_at', range.to);
@@ -409,25 +628,54 @@ function isRevenueOrder(order) {
   return !['voided', 'cancelled'].includes(order.order_status) && order.payment_status !== 'cancelled';
 }
 
+async function cloudRefundTotal(orderIds = []) {
+  if (!orderIds.length) return 0;
+  const { data, error } = await CLOUD.client.from('payments').select('amount').in('order_id', orderIds).lt('amount', 0);
+  if (error) throw error;
+  return Math.abs((data || []).reduce((sum, payment) => sum + numberOrZero(payment.amount), 0));
+}
+
 async function cloudReportSales(url) {
   const orders = (await cloudReportOrders(url)).filter(isRevenueOrder);
+  const totalRefund = await cloudRefundTotal(orders.map((order) => order.id).filter(Boolean));
   const summary = orders.reduce((sum, order) => {
     sum.gross_sales += numberOrZero(order.subtotal);
     sum.total_discount += numberOrZero(order.discount);
     sum.total_tax += numberOrZero(order.tax);
     sum.total_sc += numberOrZero(order.service_charge);
-    sum.net_sales += numberOrZero(order.total);
     sum.total_orders += 1;
     return sum;
-  }, { gross_sales: 0, total_discount: 0, net_sales: 0, total_tax: 0, total_sc: 0, total_collected: 0, total_orders: 0 });
+  }, { gross_sales: 0, total_discount: 0, total_refund: totalRefund, net_sales: 0, total_tax: 0, total_sc: 0, total_collected: 0, total_orders: 0 });
+  summary.net_sales = summary.gross_sales - summary.total_discount - summary.total_refund;
   summary.total_collected = summary.net_sales;
   const byType = new Map();
+  const byPayment = new Map();
   for (const order of orders) {
     const type = order.order_type || 'Lainnya';
     const row = byType.get(type) || { order_type: type, order_count: 0, total_sales: 0 };
-    row.order_count += 1; row.total_sales += numberOrZero(order.total); byType.set(type, row);
+    row.order_count += 1; row.total_sales += numberOrZero(order.subtotal) - numberOrZero(order.discount); byType.set(type, row);
+
+    const orderPayments = new Map();
+    for (const payment of order.payments || []) {
+      const method = normalizePaymentMethodForWrite(payment.method) || 'lainnya';
+      const collected = Math.max(0, numberOrZero(payment.amount) - numberOrZero(payment.change_amount));
+      orderPayments.set(method, (orderPayments.get(method) || 0) + collected);
+    }
+    for (const [method, collected] of orderPayments) {
+      const paymentRow = byPayment.get(method) || { payment_method: method, transaction_count: 0, total_sales: 0 };
+      paymentRow.transaction_count += 1;
+      paymentRow.total_sales += collected;
+      byPayment.set(method, paymentRow);
+    }
   }
-  return { success: true, data: { summary, byOrderType: [...byType.values()] } };
+  return {
+    success: true,
+    data: {
+      summary,
+      byOrderType: [...byType.values()],
+      byPaymentMethod: [...byPayment.values()].sort((a, b) => b.total_sales - a.total_sales),
+    },
+  };
 }
 
 async function cloudReportProducts(url) {
@@ -514,11 +762,13 @@ async function cloudOutlets(method, url, options = {}) {
 async function cloudKdsAnalytics(url) {
   const orders = (await cloudReportOrders(url)).filter((order) => !['voided', 'cancelled'].includes(order.order_status));
   const items = await cloudKdsItems(orders);
-  const done = items.filter((item) => item.kitchen_status === 'completed');
+  const measuredOrders = orders.filter((order) => !order.kds_auto_completed);
+  const measuredItems = items.filter((item) => !item.kds_auto_completed);
+  const done = measuredItems.filter((item) => item.kitchen_status === 'completed');
   const prepSeconds = done.map((item) => item.prep_seconds).filter((n) => Number.isFinite(n) && n >= 0);
   const avgPrepTimeSeconds = prepSeconds.length ? prepSeconds.reduce((a, b) => a + b, 0) / prepSeconds.length : 0;
-  const overSlaItemsCount = items.filter((item) => item.elapsed_seconds > item.production_time * 60).length;
-  const productRows = [...items.reduce((map, item) => {
+  const overSlaItemsCount = measuredItems.filter((item) => item.elapsed_seconds > item.production_time * 60).length;
+  const productRows = [...measuredItems.reduce((map, item) => {
     const row = map.get(item.product_id || item.product_name) || { name: item.product_name, prep: [], production_time: item.production_time, orders_count: 0 };
     row.orders_count += numberOrZero(item.quantity) || 1;
     if (item.kitchen_status === 'completed') row.prep.push(item.prep_seconds / 60);
@@ -536,10 +786,10 @@ async function cloudKdsAnalytics(url) {
     success: true,
     data: {
       avgPrepTimeSeconds,
-      completedOrders: orders.filter((o) => o.order_status === 'completed').length,
-      totalOrders: orders.length,
+      completedOrders: measuredOrders.filter((o) => o.order_status === 'completed').length,
+      totalOrders: measuredOrders.length,
       overSlaItemsCount,
-      totalItemsCount: items.length,
+      totalItemsCount: measuredItems.length,
       fastestProducts: productRows.slice().sort(bySpeed).slice(0, 5),
       slowestProducts: productRows.slice().sort((a, b) => bySpeed(b, a)).slice(0, 5),
     }
@@ -555,7 +805,7 @@ async function cloudProductionTimeCategories() {
   if (productsResult.error) throw productsResult.error;
   const today = new URLSearchParams({ dateFrom: new Date().toISOString().slice(0, 10), dateTo: new Date().toISOString().slice(0, 10) });
   const orders = (await cloudReportOrders(new URL(`https://nashty.local/kds?${today}`))).filter((order) => !['voided', 'cancelled'].includes(order.order_status));
-  const items = await cloudKdsItems(orders, productsResult.data || []);
+  const items = (await cloudKdsItems(orders, productsResult.data || [])).filter((item) => !item.kds_auto_completed);
   return { success: true, data: (categoriesResult.data || []).map((category) => {
     const products = (productsResult.data || []).filter((p) => p.category_id === category.id);
     const target = products.length ? Math.round(products.reduce((s, p) => s + numberOrZero(p.production_time_minutes || 10), 0) / products.length) : 10;
@@ -651,38 +901,58 @@ async function handleCloudRequest(endpoint, options = {}) {
   return undefined;
 }
 
-async function ensureCloudBackofficeStaff(action) {
+async function ensureCloudBackofficeStaff(action, payload = {}) {
   if (!CLOUD || !action.startsWith('backoffice.')) return;
-  if (['manager', 'owner'].includes(CLOUD.staffRole?.())) return;
-  const staff = (await CLOUD.getStaff()).filter((person) => ['manager', 'owner'].includes(person.role));
-  if (!staff.length) throw new Error('Manager or owner staff profile is required');
+  const needsOwner = action === 'backoffice.saveSettings'
+    && payload.settings
+    && Object.prototype.hasOwnProperty.call(payload.settings, 'voidPin');
+  const allowedRoles = needsOwner ? ['owner'] : ['manager', 'owner'];
+  if (allowedRoles.includes(CLOUD.staffRole?.())) return;
+  const staff = (await CLOUD.getStaff()).filter((person) => allowedRoles.includes(person.role));
+  if (!staff.length) throw new Error(needsOwner ? 'Owner staff profile is required' : 'Manager or owner staff profile is required');
   await new Promise((resolve, reject) => {
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:99999;display:grid;place-items:center';
     const form = document.createElement('form');
-    form.style.cssText = 'width:min(360px,92vw);background:#14151b;color:#fff;border:1px solid #30323a;border-radius:18px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.4);display:grid;gap:12px';
-    form.innerHTML = `<div style="font-size:12px;color:#f85a00;font-weight:800;letter-spacing:.08em">MANAGER ACCESS</div>
-      <div style="font-size:20px;font-weight:900">Verifikasi Backoffice</div>
+    form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-modal', 'true');
+    form.setAttribute('aria-labelledby', 'backoffice-staff-title');
+    form.style.cssText = 'position:relative;width:min(420px,92vw);background:#14151b;color:#fff;border:1px solid #30323a;border-radius:18px;padding:36px 22px 22px;box-shadow:0 20px 60px rgba(0,0,0,.4);display:grid;gap:12px';
+    form.innerHTML = `<button type="button" aria-label="Tutup verifikasi" data-close style="position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:8px;background:#20222a;color:#d8d9df;border:1px solid #343743;display:grid;place-items:center;cursor:pointer;font-size:20px;line-height:1">x</button>
+      <div style="font-size:12px;color:#f85a00;font-weight:800;letter-spacing:.08em">MANAGER ACCESS</div>
+      <div id="backoffice-staff-title" style="font-size:20px;font-weight:900">Verifikasi Backoffice</div>
       <select required style="padding:12px;border-radius:10px;background:#0d0e13;color:#fff;border:1px solid #333"></select>
       <input required type="password" inputmode="numeric" minlength="4" maxlength="12" placeholder="PIN staff" style="padding:12px;border-radius:10px;background:#0d0e13;color:#fff;border:1px solid #333">
       <div role="alert" style="min-height:18px;color:#ff7676;font-size:13px"></div>
-      <button style="padding:12px;border:0;border-radius:10px;background:#f85a00;color:#fff;font-weight:900">Lanjut</button>`;
+      <button data-submit style="padding:12px;border:0;border-radius:10px;background:#f85a00;color:#fff;font-weight:900">Lanjut</button>`;
     const select = form.querySelector('select');
     const pin = form.querySelector('input');
     const error = form.querySelector('[role="alert"]');
+    const close = form.querySelector('[data-close]');
+    const submit = form.querySelector('[data-submit]');
+    close.addEventListener('click', () => {
+      overlay.remove();
+      reject(new Error('Staff verification cancelled'));
+    });
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) close.click();
+    });
+    form.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close.click();
+    });
     for (const person of staff) select.append(new Option(`${person.name} · ${person.role}`, person.id));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       error.textContent = '';
-      form.querySelector('button').disabled = true;
+      submit.disabled = true;
       try {
         const result = await CLOUD.staffLogin(select.value, pin.value);
-        if (!['manager', 'owner'].includes(result.staffRole)) throw new Error('Manager or owner access is required');
+        if (!allowedRoles.includes(result.staffRole)) throw new Error(needsOwner ? 'Owner access is required' : 'Manager or owner access is required');
         overlay.remove();
         resolve();
       } catch (cause) {
         error.textContent = cause.message || 'Staff verification failed';
-        form.querySelector('button').disabled = false;
+        submit.disabled = false;
       }
     });
     overlay.append(form);
@@ -692,13 +962,13 @@ async function ensureCloudBackofficeStaff(action) {
 }
 
 async function cloudModule(action, payload = {}) {
-  await ensureCloudBackofficeStaff(action);
+  await ensureCloudBackofficeStaff(action, payload);
   try {
     return await CLOUD.invoke('module-data', { action, payload }, newIdempotencyKey());
   } catch (error) {
     if (action.startsWith('backoffice.') && (error.status === 401 || error.status === 403)) {
       CLOUD.clearStaffSession?.();
-      await ensureCloudBackofficeStaff(action);
+      await ensureCloudBackofficeStaff(action, payload);
       return CLOUD.invoke('module-data', { action, payload }, newIdempotencyKey());
     }
     throw error;
@@ -1241,6 +1511,68 @@ const API = {
     }
   },
 
+  // ========== MEMBERS ==========
+  members: {
+    async search(query = '') {
+      if (!API.session.tenantId) throw new Error('No tenant ID in session');
+
+      const raw = String(query || '').trim();
+      const phoneTerm = raw.replace(/\D/g, '');
+      if (!raw && !phoneTerm) return { success: true, members: [] };
+
+      if (CLOUD) {
+        const safeNameTerm = raw.replace(/[%,()]/g, ' ').trim();
+        const phoneTerms = [...new Set([
+          phoneTerm,
+          phoneTerm.startsWith('0') ? `62${phoneTerm.slice(1)}` : '',
+          phoneTerm.startsWith('62') ? `0${phoneTerm.slice(2)}` : '',
+        ].filter(Boolean))];
+        const filters = [];
+        if (safeNameTerm) filters.push(`name.ilike.%${safeNameTerm}%`, `legacy_id.ilike.%${safeNameTerm}%`);
+        for (const term of phoneTerms) filters.push(`phone.ilike.%${term}%`, `legacy_id.ilike.%${term}%`);
+
+        let request = CLOUD.client
+          .from('members')
+          .select('id,legacy_id,name,phone,email,status,created_at,updated_at')
+          .eq('tenant_id', API.session.tenantId)
+          .eq('status', 'active')
+          .is('deleted_at', null)
+          .order('name', { ascending: true })
+          .limit(20);
+        if (filters.length) request = request.or(filters.join(','));
+
+        const { data, error } = await request;
+        if (error) throw error;
+
+        const nameTerm = raw.toLowerCase();
+        const members = (data || [])
+          .filter((member) => {
+            const name = String(member.name || '').toLowerCase();
+            const phone = String(member.phone || '');
+            const legacyId = String(member.legacy_id || '').toLowerCase();
+            const normalizedPhone = phone.replace(/\D/g, '');
+            return name.includes(nameTerm)
+              || legacyId.includes(nameTerm)
+              || phone.includes(raw)
+              || phoneTerms.some((term) => normalizedPhone.includes(term) || legacyId.includes(term));
+          })
+          .slice(0, 20)
+          .map((member) => ({
+            id: member.id,
+            legacyId: member.legacy_id,
+            name: member.name,
+            phone: member.phone,
+            email: member.email,
+            status: member.status,
+          }));
+
+        return { success: true, members };
+      }
+
+      return { success: true, members: [] };
+    }
+  },
+
   // ========== ORDERS ==========
   orders: {
     async create(orderData) {
@@ -1257,13 +1589,18 @@ const API = {
       };
 
       if (CLOUD) {
+        if (!API.session.shiftId) throw new Error('Open staff shift is required');
         const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         const cloudOrder = {
           ...orderData, shiftId: API.session.shiftId,
-          orderType: ({ dine: 'dine-in', take: 'takeaway' })[orderData.orderType] || orderData.orderType,
+          memberId: orderData.memberId || null,
+          orderType: normalizeOrderTypeForWrite(orderData.orderType),
+          notes: orderData.notes || null,
+          deliveryNote: orderData.deliveryNote || null,
           guestCount: Number(orderData.guestCount || 0),
+          paymentStatus: orderData.paymentStatus || (orderData.payments?.length ? 'paid' : 'pending'),
           payments: (orderData.payments || []).map((payment) => ({
-            method: payment.method === 'cash' ? 'tunai' : payment.method,
+            method: normalizePaymentMethodForWrite(payment.method),
             amount: payment.amount, changeAmount: payment.change ?? payment.changeAmount ?? 0,
           })),
           items: (orderData.items || []).map((item) => ({
@@ -1287,8 +1624,8 @@ const API = {
       if (CLOUD) {
         let query = CLOUD.client.from('orders').select('*,order_items(*),payments(*)').order('created_at', { ascending: false });
         if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
-        if (filters.status === 'done') query = query.in('order_status', ['paid', 'confirmed', 'completed']);
-        else if (filters.status === 'open') query = query.not('order_status', 'in', '(paid,confirmed,completed,voided,cancelled)');
+        if (filters.status === 'done') query = query.eq('payment_status', 'paid').not('order_status', 'in', '(voided,cancelled)');
+        else if (filters.status === 'open') query = query.eq('payment_status', 'pending').not('order_status', 'in', '(voided,cancelled)');
         else if (filters.status) query = query.eq('order_status', filters.status);
         if (filters.dateFrom) query = query.gte('created_at', `${filters.dateFrom}T00:00:00+07:00`);
         if (filters.dateTo) query = query.lte('created_at', `${filters.dateTo}T23:59:59+07:00`);
@@ -1306,6 +1643,22 @@ const API = {
       });
 
       return API.request(`/orders?${params}`);
+    },
+
+    async getByShift(shiftId) {
+      if (!shiftId) throw new Error('Shift ID is required');
+      if (CLOUD) {
+        let query = CLOUD.client.from('orders')
+          .select('*,order_items(*),payments(*)')
+          .eq('shift_id', shiftId)
+          .order('created_at', { ascending: false });
+        if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
+        if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
+        const { data, error } = await query;
+        if (error) throw error;
+        return { success: true, orders: (data || []).map(normalizeCloudOrder) };
+      }
+      return API.request(`/orders/shift/${shiftId}`);
     },
 
     async getById(id) {
@@ -1333,19 +1686,30 @@ const API = {
       });
     },
 
+    async settle(id, payment) {
+      const method = normalizePaymentMethodForWrite(payment.method || 'tunai');
+      const amount = Number(payment.amount || 0);
+      const changeAmount = Number(payment.change ?? payment.changeAmount ?? 0);
+      if (CLOUD) {
+        if (amount <= 0 || changeAmount < 0 || changeAmount > amount) throw new Error('payment amount or change is invalid');
+        const result = await CLOUD.invoke('settle-open-bill', {
+          orderId: id,
+          method,
+          amount,
+          changeAmount,
+        }, newIdempotencyKey());
+        return { success: true, order: result };
+      }
+      return API.request(`/orders/${id}/settle`, {
+        method: 'POST',
+        body: JSON.stringify({ method, amount, change: changeAmount })
+      });
+    },
+
     async void(id, reason, voidBy, managerPin) {
       if (CLOUD) {
-        const staff = await CLOUD.getStaff();
-        const manager = staff.find((entry) => (entry.id === voidBy || entry.name === voidBy) && ['manager', 'owner'].includes(entry.role))
-          || staff.find((entry) => ['manager', 'owner'].includes(entry.role));
-        if (!manager) throw new Error('Manager identity is required');
-        const { data: order, error } = await CLOUD.client.from('orders').select('total').eq('id', id).single();
-        if (error) throw error;
-        const approval = await CLOUD.invoke('manager-approval', {
-          managerStaffId: manager.id, pin: managerPin, orderId: id, purpose: 'void', maxAmount: order.total, reason,
-        });
         const result = await CLOUD.invoke('reverse-order', {
-          orderId: id, approvalId: approval.approvalId, type: 'void', reason,
+          orderId: id, type: 'void', reason, voidPin: managerPin,
         }, newIdempotencyKey());
         return { success: true, refund: result };
       }
@@ -1369,9 +1733,21 @@ const API = {
       try {
         if (CLOUD) {
           const result = await CLOUD.invoke('manage-shift', { action: 'open', openingCash: startCash, pettyCash }, newIdempotencyKey());
-          API.session.shiftId = result.shiftId; API.session.shift = result;
+          const openedShift = {
+            id: result.shiftId,
+            ...result,
+            opening_cash: normalizeShiftMoney(startCash),
+            openingCash: normalizeShiftMoney(startCash),
+            petty_cash: normalizeShiftMoney(pettyCash),
+            pettyCash: normalizeShiftMoney(pettyCash),
+            started_at: result.started_at || result.startedAt || new Date().toISOString(),
+            startedAt: result.startedAt || result.started_at || new Date().toISOString(),
+            user_name: API.session.user?.name,
+            userName: API.session.user?.name,
+          };
+          API.session.shiftId = result.shiftId; API.session.shift = openedShift;
           writeSession('nashty_session', API.session);
-          return { success: true, shift: { id: result.shiftId, ...result } };
+          return { success: true, shift: openedShift };
         }
         const data = await API.request('/shifts/start', {
           method: 'POST',
@@ -1427,10 +1803,19 @@ const API = {
 
     async end(shiftId, endCash, notes = '') {
       if (CLOUD) {
+        const shiftSnapshot = { ...(API.session.shift || {}) };
+        const { count, error: openBillError } = await CLOUD.client
+          .from('orders')
+          .select('id', { count: 'exact', head: true })
+          .eq('shift_id', shiftId)
+          .eq('payment_status', 'pending')
+          .not('order_status', 'in', '(voided,cancelled)');
+        if (openBillError) throw openBillError;
+        if (count > 0) throw new Error(`Tidak bisa menutup shift. Ada ${count} Open Bill yang belum lunas. open bill must be settled before closing shift`);
         const result = await CLOUD.invoke('manage-shift', { action: 'close', shiftId, closingCash: endCash, notes }, newIdempotencyKey());
         API.session.shiftId = null; API.session.shift = null;
         writeSession('nashty_session', API.session);
-        return { success: true, report: result };
+        return { success: true, report: normalizeShiftReportForUi(result, shiftSnapshot) };
       }
       const data = await API.request(`/shifts/${shiftId}/end`, {
         method: 'POST',
@@ -1446,12 +1831,25 @@ const API = {
       return data;
     },
 
+    async cashPreview(shiftId) {
+      if (CLOUD) return cloudShiftCashPreview(shiftId);
+      const shift = API.session.shift || {};
+      const stats = await API.shifts.getStats(shiftId).catch(() => ({ stats: {} }));
+      const openingCash = normalizeShiftMoney(shift.start_cash ?? shift.opening_cash ?? shift.openingCash);
+      const pettyCash = normalizeShiftMoney(shift.petty_cash ?? shift.pettyCash);
+      const cashCollected = normalizeShiftMoney(stats.stats?.cash_collected ?? stats.stats?.cashCollected);
+      return { openingCash, pettyCash, cashCollected, expectedCash: openingCash + cashCollected + pettyCash };
+    },
+
     async getActive() {
       if (!API.session.user) throw new Error('No user in session');
       
       const data = CLOUD ? await (async () => {
         const { data: shift, error } = await CLOUD.client.from('shifts').select('*')
-          .eq('staff_id', API.session.user.id).eq('status', 'open').maybeSingle();
+          .eq('staff_id', API.session.user.id)
+          .eq('outlet_id', API.session.outletId)
+          .eq('status', 'open')
+          .maybeSingle();
         if (error) throw error;
         return { success: true, shift };
       })() : await API.request(`/shifts/active?userId=${API.session.user.id}&_t=${Date.now()}`);
@@ -1459,6 +1857,10 @@ const API = {
       if (data.shift) {
         API.session.shiftId = data.shift.id;
         API.session.shift = data.shift;
+        writeSession('nashty_session', API.session);
+      } else {
+        API.session.shiftId = null;
+        API.session.shift = null;
         writeSession('nashty_session', API.session);
       }
 
@@ -1469,7 +1871,7 @@ const API = {
       if (CLOUD) {
         const { data: orders, error } = await CLOUD.client
           .from('orders')
-          .select('total,payment_status,order_status,deleted_at')
+          .select('total,subtotal,discount,payment_status,order_status,deleted_at,payments(amount)')
           .eq('shift_id', shiftId)
           .is('deleted_at', null);
         if (error) throw error;
@@ -1478,7 +1880,10 @@ const API = {
           || order.payment_status === 'completed'
           || order.order_status === 'completed'
         ));
-        const netSales = completedOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+        const grossSales = completedOrders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
+        const totalDiscount = completedOrders.reduce((sum, order) => sum + Number(order.discount || 0), 0);
+        const totalRefund = completedOrders.reduce((sum, order) => sum + Math.abs((order.payments || []).filter((payment) => Number(payment.amount) < 0).reduce((s, payment) => s + Number(payment.amount || 0), 0)), 0);
+        const netSales = grossSales - totalDiscount - totalRefund;
         return {
           success: true,
           stats: {
@@ -1502,9 +1907,25 @@ const API = {
     },
 
     async getHistory(filters = {}) {
+      const limit = Math.min(Math.max(Number(filters.limit || 7), 1), 7);
+      const shiftId = filters.shiftId || filters.shift_id || null;
+      if (CLOUD) {
+        const { data, error } = await CLOUD.client.rpc('get_shift_history', {
+          p_limit: limit,
+          p_shift_id: shiftId,
+        });
+        if (error) throw error;
+        const shifts = (data && Array.isArray(data.shifts) ? data.shifts : [])
+          .map(normalizeShiftHistoryForUi)
+          .filter((shift) => (shift.status || '').toLowerCase() === 'closed')
+          .sort((a, b) => new Date(b.ended_at || b.endedAt || 0) - new Date(a.ended_at || a.endedAt || 0))
+          .slice(0, limit);
+        return { success: true, shifts };
+      }
       const params = new URLSearchParams({
         outletId: API.session.outletId,
-        ...filters
+        ...filters,
+        limit,
       });
 
       return API.request(`/shifts?${params}`);
@@ -1554,15 +1975,7 @@ const API = {
   settings: {
     async get() {
       if (!API.session.outletId) throw new Error('No outlet ID in session');
-      if (CLOUD) {
-        const { data, error } = await CLOUD.client.from('settings').select('key,value').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`);
-        if (error) throw error;
-        const settings = {};
-        for (const entry of data || []) {
-          settings[entry.key] = entry.value;
-        }
-        return { success: true, settings };
-      }
+      if (CLOUD) return cloudSettings();
       return API.request(`/settings/${API.session.outletId}`);
     },
     async getAll() {
@@ -1573,6 +1986,17 @@ const API = {
       const receiptSettings = {};
       Object.entries(data.settings || {}).forEach(([key, value]) => {
         if (key.startsWith('receipt')) receiptSettings[key] = value;
+      });
+      return receiptSettings;
+    },
+    async getKitchenReceiptSettings() {
+      const data = await this.get();
+      const receiptSettings = {};
+      Object.entries(data.settings || {}).forEach(([key, value]) => {
+        if (key.startsWith('receipt')) receiptSettings[key] = value;
+      });
+      Object.entries(data.settings || {}).forEach(([key, value]) => {
+        if (key.startsWith('kitchenReceipt')) receiptSettings[key.replace(/^kitchenReceipt/, 'receipt')] = value;
       });
       return receiptSettings;
     },

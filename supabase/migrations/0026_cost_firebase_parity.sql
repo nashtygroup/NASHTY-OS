@@ -179,7 +179,7 @@ begin
         'lowStock',count(*) filter(where stock_quantity<=minimum_stock)) into v_result
       from public.cost_ingredients where tenant_id=p_tenant_id and deleted_at is null;
       select v_result||jsonb_build_object('recipes',count(*) filter(where not is_menu),'menus',count(*) filter(where is_menu),
-        'averageFoodCostBps',coalesce(round(avg(food_cost_bps) filter(where is_menu)),0)) into v_result
+        'averageFoodCostBps',coalesce(round(avg(food_cost_bps) filter (where is_menu)),0)) into v_result
       from public.cost_recipes where tenant_id=p_tenant_id and deleted_at is null;
 
     when 'cost.listIngredients' then

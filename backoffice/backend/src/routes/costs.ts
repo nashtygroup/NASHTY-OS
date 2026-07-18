@@ -183,7 +183,9 @@ const DEFAULT_COST_SETTINGS = {
   biayaLain: 0,
   target: 35,
   basis: 'hpp',
-  commission: { gofood: 20, grabfood: 25, shopeefood: 30 },
+  commission: { gofood: 20, grabfood: 20, shopeefood: 20 },
+  transactionFee: { gofood: 1000, grabfood: 0, shopeefood: 0 },
+  paymentFee: { qris: 0.7, debitBca: 0.15, debitNonBca: 1 },
   restaurantName: 'Nashty Restaurant',
   restaurantAddress: '',
   restaurantPhone: '',
@@ -221,7 +223,13 @@ function writeJsonSetting(tenantId: string, key: string, value: any) {
 router.get('/settings', (req, res) => {
   const tenantId = tenantIdFrom(req);
   const stored = readJsonSetting(tenantId, 'cost.settings', {});
-  res.json({ success: true, settings: { ...DEFAULT_COST_SETTINGS, ...stored, commission: { ...DEFAULT_COST_SETTINGS.commission, ...(stored.commission || {}) } } });
+  res.json({ success: true, settings: {
+    ...DEFAULT_COST_SETTINGS,
+    ...stored,
+    commission: { ...DEFAULT_COST_SETTINGS.commission, ...(stored.commission || {}) },
+    transactionFee: { ...DEFAULT_COST_SETTINGS.transactionFee, ...(stored.transactionFee || {}) },
+    paymentFee: { ...DEFAULT_COST_SETTINGS.paymentFee, ...(stored.paymentFee || {}) },
+  } });
 });
 
 router.put('/settings', (req, res) => {

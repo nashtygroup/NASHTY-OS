@@ -19,6 +19,16 @@ function urgClass(sec, o){
   return 'fresh';
 }
 
+function settingBool(value) {
+  if (typeof value === 'string') return !['false', '0', 'off', 'inactive', 'disabled', 'no'].includes(value.toLowerCase());
+  return Boolean(value);
+}
+
+function productionMinutes(item) {
+  const value = item?.production_time ?? item?.production_time_minutes ?? item?.products?.production_time_minutes;
+  return Number(value) || 10;
+}
+
 // ═══════════════════════════════════════════════════════
 // SCROLL TO CARD (from urgent strip)
 // ═══════════════════════════════════════════════════════

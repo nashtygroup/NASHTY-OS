@@ -228,11 +228,11 @@
       var dni = document.getElementById('delivery-note-inp');
       if (dni) delivNote = dni.value || '';
 
-      var { sub, disc, tax, svc, grand } = calcT();
+      var { sub, disc, tax, svc, grand, taxRate, serviceRate } = calcT();
 
       const orderData = {
         orderType: orderType,
-        tableNumber: document.getElementById('tbl-no')?.value || (orderType === 'dine' ? 'T01' : 'TAKE'),
+        tableNumber: String(document.getElementById('tbl-no')?.value || '').trim() || (orderType === 'dine' ? '' : 'TAKE'),
         customerName: curMember || 'Guest',
         customerPhone: (typeof curMemberPhone !== 'undefined' ? curMemberPhone : null),
         paymentMethod: pmSel,
@@ -303,9 +303,11 @@
         var hh = String(now.getHours()).padStart(2, '0');
         var mm = String(now.getMinutes()).padStart(2, '0');
         var PM_LABELS = { cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', transfer: 'Transfer' };
+        var queueNo = queueNoFromOrderNumber(orderNo) || nextLocalQueueNo(now);
         HISTORY.unshift({
           id: newId,
           no: orderNo || ('SNY-' + String(newId + 186).padStart(4, '0')),
+          queueNo: queueNo,
           table: orderData.table_number || orderData.tableNumber,
           type: orderType,
           cashier: (typeof currentUser !== 'undefined' && currentUser) ? currentUser.name : 'Kasir',
@@ -314,7 +316,7 @@
           method: PM_LABELS[pmSel] || pmSel,
           status: 'done',
           sub: sub, disc: disc, tax: tax, svc: svc, tips: 0, total: grand,
-          member: (typeof curMember !== 'undefined') ? curMember : null,
+          member: orderData.customerName && orderData.customerName !== 'Guest' ? orderData.customerName : null,
           customerPhone: orderData.customerPhone || '',
           customerEmail: orderData.customerEmail || '',
           delivNote: delivNote,
@@ -408,9 +410,10 @@
     function txnReceipt(txn) {
       return {
         no: txn.no,
-        queueNo: txn.id ? txn.id + 10 : '',
+        queueNo: txn.queueNo || queueNoFromOrderNumber(txn.no),
         date: `${txn.date || new Date().toLocaleDateString('en-CA')} ${txn.time} WIB`,
         cashier: txn.cashier,
+        member: txn.member || (txn.memberId ? (txn.customerName || 'Member') : null),
         type: txn.type,
         table: txn.table,
         guestCount: txn.guestCount,

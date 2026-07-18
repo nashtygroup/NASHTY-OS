@@ -48,13 +48,16 @@ export class OrderService {
     const validDiscount = Math.min(discount, calculatedSubtotal);
     const baseAmount = calculatedSubtotal - validDiscount;
 
+    const settingsMap = SettingsService.resolveSettings(tenantId, outletId);
     const { taxRate, scRate } = SettingsService.getTaxAndServiceChargeRate(tenantId, outletId);
+    const kdsEnabled = settingsMap.kdsEnabled !== false;
     const calculatedTax = Math.round(baseAmount * (taxRate / 100));
     const calculatedServiceCharge = Math.round(baseAmount * (scRate / 100));
     const calculatedTotal = baseAmount + calculatedTax + calculatedServiceCharge;
 
+    const isOpenBill = data.paymentStatus === 'pending' || paymentMethod === 'openbill';
     const totalPaid = payments ? payments.reduce((sum: number, p: any) => sum + p.amount - (p.change || 0), 0) : 0;
-    const paymentStatus = totalPaid >= calculatedTotal ? 'paid' : 'pending';
+    const paymentStatus = isOpenBill ? 'pending' : (totalPaid >= calculatedTotal ? 'paid' : 'pending');
 
     const orderTypeMap: Record<string, string> = {
       'dine_in': 'dine-in', 'take_away': 'takeaway',
@@ -75,7 +78,7 @@ export class OrderService {
       `, [
         orderId, tenantId, outletId, shiftId, userId, orderNumber,
         mappedOrderType, tableNumber, Math.max(0, Math.min(99, Number(guestCount) || 0)), customerName, customerPhone, calculatedSubtotal, validDiscount, calculatedTax, calculatedServiceCharge,
-        calculatedTotal, paymentMethod, paymentStatus, 'confirmed', 'pending', notes
+        calculatedTotal, isOpenBill ? 'openbill' : paymentMethod, paymentStatus, kdsEnabled ? 'confirmed' : 'completed', kdsEnabled ? 'pending' : 'served', notes
       ]);
 
       for (const item of items) {
@@ -134,6 +137,53 @@ export class OrderService {
     (order as any).items = orderItems;
 
     return order;
+  }
+
+  static settleOpenBill(id: string, payment: { method: string; amount: number; change?: number; platformRef?: string | null }) {
+    const order = get('SELECT * FROM orders WHERE id = ?', [id]) as any;
+    if (!order) throw new Error('Order not found');
+    if (order.payment_status !== 'pending') throw new Error('Open Bill sudah lunas');
+    if (order.order_status === 'cancelled') throw new Error('Order sudah di-void');
+
+    const amount = Number(payment.amount || 0);
+    const change = Number(payment.change || 0);
+    if (amount <= 0 || change < 0 || change > amount) throw new Error('Payment amount or change is invalid');
+    if (amount - change !== Number(order.total || 0)) throw new Error('Payment total must equal order total');
+
+    const method = payment.method === 'cash' ? 'tunai' : payment.method;
+    const doTransaction = transaction(() => {
+      run(`
+        INSERT INTO payments (id, order_id, method, amount, change_amount, platform_ref)
+        VALUES (?, ?, ?, ?, ?, ?)
+      `, [crypto.randomUUID(), id, method, amount, change, payment.platformRef || null]);
+
+      run(`
+        UPDATE orders SET payment_method = ?, payment_status = 'paid', updated_at = ?
+        WHERE id = ?
+      `, [method, new Date().toISOString(), id]);
+    });
+    doTransaction();
+
+    const updatedOrder = get(`
+      SELECT o.*, u.name as cashier_name
+      FROM orders o LEFT JOIN users u ON o.user_id = u.id
+      WHERE o.id = ?
+    `, [id]) as any;
+
+    if (updatedOrder?.customer_phone) {
+      try {
+        require('./MemberService').MemberService.recordCompletedOrder(updatedOrder);
+      } catch (err) {
+        console.error('Failed to sync CRM customer:', err);
+      }
+    }
+
+    run(`
+      INSERT INTO activity_logs (id, tenant_id, user_id, action, entity_type, entity_id, description)
+      VALUES (?, ?, ?, 'settle', 'order', ?, ?)
+    `, [crypto.randomUUID(), order.tenant_id, order.user_id, id, `Open Bill ${order.order_number} settled via ${method}`]);
+
+    return updatedOrder;
   }
 
   static updateOrderStatus(id: string, orderStatus?: string, kitchenStatus?: string) {
@@ -253,10 +303,6 @@ export class OrderService {
       INSERT INTO payments (id, order_id, method, amount, change_amount, platform_ref)
       VALUES (?, ?, ?, ?, ?, ?)
     `, [crypto.randomUUID(), id, order.payment_method || 'tunai', -Math.abs(amount), 0, 'REFUND']);
-
-    if (amount >= order.total) {
-      run(`UPDATE orders SET order_status = 'cancelled', payment_status = 'cancelled' WHERE id = ?`, [id]);
-    }
 
     // Wave 3: Point Reversal
     if (order.customer_phone) {

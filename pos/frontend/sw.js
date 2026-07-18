@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nashty-pos-v11-history-encoding';
+const CACHE_NAME = 'nashty-pos-v17-default-dine-in';
 const ASSETS = [
   './',
   './index.html',

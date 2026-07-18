@@ -60,7 +60,7 @@ PAGES['kds-time'] = async () => {
           <div class="modal-t">Ubah Target Production Time</div>
           <div class="card-sub">${catName}</div>
         </div>
-        <div class="modal-x" onclick="document.getElementById('mod-production-time').remove()"></div>
+        <button type="button" class="modal-x" aria-label="Tutup" onclick="document.getElementById('mod-production-time').remove()">x</button>
       </div>
       <form class="modal-b" onsubmit="saveProductionTime(event, '${catId}')">
         <div class="fld">

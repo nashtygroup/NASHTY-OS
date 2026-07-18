@@ -172,6 +172,13 @@ begin
       and id=v_shift_id and staff_id=v_staff_id and status='open'
     for update;
     if not found then raise exception 'open staff shift was not found' using errcode='P0002'; end if;
+    if exists (
+      select 1 from public.orders
+      where tenant_id=v_tenant_id and outlet_id=v_outlet_id and shift_id=v_shift_id
+        and payment_status='pending' and order_status not in ('voided','cancelled')
+    ) then
+      raise exception 'open bill must be settled before closing shift' using errcode='22023';
+    end if;
 
     select count(*) filter(where order_status not in ('voided','cancelled')),
       count(*) filter(where order_status='voided'),

@@ -7,6 +7,7 @@ class ThermalPrinter {
       receipt: { label: 'Printer 1 - Client Receipt', transport: null },
       kitchen: { label: 'Printer 2 - Checker Kitchen', transport: null }
     };
+    this.printCounts = this.loadPrintCounts();
   }
 
   async connect(transport = 'bluetooth', slot = 'receipt') {
@@ -42,6 +43,45 @@ class ThermalPrinter {
     return Object.entries(this.printerSlots)
       .filter(([slot, meta]) => meta.transport && (meta.transport === 'usb' ? adapter?.usbPrinters?.[slot] : adapter?.bluetoothPrinters?.[slot]))
       .map(([slot, meta]) => ({ slot, label: meta.label, transport: meta.transport }));
+  }
+
+  loadPrintCounts() {
+    try {
+      const raw = typeof window !== 'undefined' ? window.localStorage?.getItem('nashty:receipt-print-counts:v1') : null;
+      const parsed = raw ? JSON.parse(raw) : {};
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  savePrintCounts() {
+    try {
+      if (typeof window !== 'undefined') {
+        window.localStorage?.setItem('nashty:receipt-print-counts:v1', JSON.stringify(this.printCounts));
+      }
+    } catch (_) {
+      // In-memory counts still keep direct print and history reprints integrated for this session.
+    }
+  }
+
+  receiptPrintKey(receipt, slot = 'receipt') {
+    const receiptNo = String(receipt?.no ?? receipt?.receiptNo ?? receipt?.receipt_no ?? receipt?.orderNumber ?? receipt?.order_number ?? '').trim();
+    return receiptNo ? `${slot}:${receiptNo}` : '';
+  }
+
+  receiptPrintCount(receipt, slot = 'receipt') {
+    const key = this.receiptPrintKey(receipt, slot);
+    if (!key) return 0;
+    const count = Number(this.printCounts[key]);
+    return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  }
+
+  recordSuccessfulReceiptPrint(receipt, slot = 'receipt') {
+    const key = this.receiptPrintKey(receipt, slot);
+    if (!key) return;
+    this.printCounts[key] = this.receiptPrintCount(receipt, slot) + 1;
+    this.savePrintCounts();
   }
 
   async print(data, transport = this.transport, slot = 'default') {
@@ -87,16 +127,31 @@ class ThermalPrinter {
        // Fetch receipt settings from backend
        let settings = {};
        try {
-         settings = await API.settings.getReceiptSettings();
+         settings = slot === 'kitchen' && API.settings.getKitchenReceiptSettings
+           ? await API.settings.getKitchenReceiptSettings()
+           : await API.settings.getReceiptSettings();
+         if (slot === 'kitchen') settings.kitchenReceipt = true;
          console.log('📄 Receipt settings loaded:', settings);
        } catch (err) {
          console.warn('⚠️ Failed to load receipt settings, using defaults:', err);
        }
        
-       const data = this.getPrintData(receipt, settings);
        const targets = slotPrinter ? [slotPrinter] : (this.connectedPrinters().length ? this.connectedPrinters() : transports.map(t => ({ transport: t, slot: 'default' })));
-       const results = await Promise.all(targets.map(t => this.print(data, t.transport, t.slot)));
-       if (results.some(Boolean)) toast(`Struk dikirim ke ${results.filter(Boolean).length} printer`, 'success');
+       const copies = Math.max(1, Math.min(3, Number.parseInt(settings.receiptCopies ?? settings.receipt_copies ?? 1, 10) || 1));
+       const jobs = targets.flatMap(t => Array.from({ length: copies }, () => t));
+       const results = [];
+       const dataByCopyStatus = new Map();
+       for (const target of jobs) {
+         const counterSlot = target.slot === 'default' ? (slot || 'receipt') : target.slot;
+         const isCopy = this.receiptPrintCount(receipt, counterSlot) > 0;
+         if (!dataByCopyStatus.has(isCopy)) {
+           dataByCopyStatus.set(isCopy, this.getPrintData({ ...receipt, isCopy }, settings));
+         }
+         const ok = await this.print(dataByCopyStatus.get(isCopy), target.transport, target.slot);
+         results.push(ok);
+         if (ok) this.recordSuccessfulReceiptPrint(receipt, counterSlot);
+       }
+       if (results.some(Boolean)) toast(`Struk dikirim (${results.filter(Boolean).length} job cetak)`, 'success');
        return results.some(Boolean);
     }
     return false;
