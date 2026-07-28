@@ -20,10 +20,33 @@ const R = () => {
 const stamp = (value?: string) => ({ toDate: () => value ? new Date(value) : new Date() })
 const num = (value: unknown, fallback = 0) => Number.isFinite(Number(value)) ? Number(value) : fallback
 
-function subscribe<T>(load: () => Promise<T>, cb: (value: T) => void) {
+type ResourceKey = 'ingredients' | 'recipes' | 'menus' | 'settings' | 'priceHistory' | 'inventory' | 'categories'
+const resourceSubscribers = new Map<ResourceKey, Set<() => Promise<void>>>()
+
+function subscribe<T>(key: ResourceKey, load: () => Promise<T>, cb: (value: T) => void) {
   let active = true
-  load().then(value => { if (active) cb(value) }).catch(console.error)
-  return () => { active = false }
+  const reload = async () => {
+    try {
+      const value = await load()
+      if (active) cb(value)
+    } catch (error) {
+      console.error(error)
+    }
+  }
+  const subscribers = resourceSubscribers.get(key) ?? new Set()
+  subscribers.add(reload)
+  resourceSubscribers.set(key, subscribers)
+  void reload()
+  return () => {
+    active = false
+    subscribers.delete(reload)
+    if (subscribers.size === 0) resourceSubscribers.delete(key)
+  }
+}
+
+async function refreshResources(...keys: ResourceKey[]) {
+  const reloads = [...new Set(keys)].flatMap(key => [...(resourceSubscribers.get(key) ?? [])])
+  await Promise.allSettled(reloads.map(reload => reload()))
 }
 
 function line(item: Record<string, unknown>): ItemLine {
@@ -85,7 +108,7 @@ function recipe(row: Record<string, unknown>): Recipe {
   }
 }
 
-function menu(row: Record<string, unknown>): Menu {
+function menu(row: Record<string, unknown>, settings: Settings): Menu {
   const hargaJual = num(row.sale_price)
   const totalHpp = num(row.hpp_total)
   const hppBahan = num(row.hpp_ingredients, totalHpp)
@@ -93,8 +116,8 @@ function menu(row: Record<string, unknown>): Menu {
   const labor = num(row.labor_amount)
   const biayaLain = num(row.other_cost_amount)
   const foodCostPct = hargaJual > 0 ? totalHpp / hargaJual * 100 : 0
-  const commission = DEFAULT_SETTINGS.commission
-  const transactionFee = DEFAULT_SETTINGS.transactionFee
+  const commission = settings.commission
+  const transactionFee = settings.transactionFee
   const platform = (pct: number, fixedFee = 0) => {
     const komisi = hargaJual * pct / 100 + fixedFee
     const nett = hargaJual - komisi
@@ -152,17 +175,20 @@ const itemPayload = (items: ItemLine[] = []) => items.map(item => ({
   subtotal: num(item.subtotal),
 }))
 
-const ingredientPayload = (data: Partial<Bahan>) => ({
-  name: data.nama,
-  category: data.kategori,
-  purchasePrice: num(data.hargaBeli),
-  purchaseQuantity: num(data.qtyBeli, 1),
-  unit: data.satuan,
-  yieldRatio: num(data.yieldPct, 1),
-  stockQuantity: num(data.stok),
-  minimumStock: num(data.stokMin),
-  supplier: data.supplier,
-})
+const ingredientPayload = (data: Partial<Bahan>) => {
+  const payload: Record<string, unknown> = {
+    name: data.nama,
+    category: data.kategori,
+    purchasePrice: num(data.hargaBeli),
+    purchaseQuantity: num(data.qtyBeli, 1),
+    unit: data.satuan,
+    yieldRatio: num(data.yieldPct, 1),
+    supplier: data.supplier,
+  }
+  if (data.stok !== undefined) payload.stockQuantity = num(data.stok)
+  if (data.stokMin !== undefined) payload.minimumStock = num(data.stokMin)
+  return payload
+}
 
 const recipePayload = (data: Partial<Recipe>) => ({
   name: data.nama,
@@ -177,7 +203,7 @@ const recipePayload = (data: Partial<Recipe>) => ({
   items: itemPayload(data.items),
 })
 
-const menuPayload = (data: Partial<Menu>) => ({
+const menuPayload = (data: Partial<Menu>, target: number) => ({
   name: data.nama,
   category: data.kategori,
   salePrice: num(data.hargaJual),
@@ -189,7 +215,7 @@ const menuPayload = (data: Partial<Menu>) => ({
   includeLabor: data.inclLabor !== false,
   includeBiayaLain: data.inclBiayaLain === true,
   totalHpp: num(data.totalHpp),
-  target: DEFAULT_SETTINGS.target,
+  target,
   imageUrl: data.photoURL,
   notes: data.catatan,
   items: itemPayload(data.items),
@@ -207,41 +233,54 @@ export const SettingsService = {
     }
   },
   subscribe(cb: (s: Settings) => void) {
-    return subscribe(() => SettingsService.get(), cb)
+    return subscribe('settings', () => SettingsService.get(), cb)
   },
   async save(settings: Settings) {
-    await R().action('cost.saveSettings', { settings })
+    const result = await R().action('cost.saveSettings', { settings })
+    await refreshResources('settings','menus')
+    return result
   },
 }
+
+const loadIngredients = async () =>
+  (await R().action<{ items: Record<string, unknown>[] }>('cost.listIngredients')).items.map(bahan)
 
 export const BahanService = {
   subscribe(cb: (list: Bahan[]) => void) {
-    return subscribe(async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listIngredients')).items.map(bahan), cb)
+    return subscribe('ingredients', loadIngredients, cb)
   },
   async add(data: Omit<Bahan, 'id' | 'createdAt' | 'updatedAt'>) {
-    return R().action('cost.saveIngredient', ingredientPayload(data))
+    const result = await R().action('cost.saveIngredient', ingredientPayload(data))
+    await refreshResources('ingredients','recipes','menus')
+    return result
   },
   async update(id: string, data: Partial<Omit<Bahan, 'id' | 'createdAt'>>) {
-    return R().action('cost.saveIngredient', { id, ...ingredientPayload(data) })
+    const current = (await loadIngredients()).find(item => item.id === id)
+    if (!current) throw new Error('Bahan tidak ditemukan')
+    const result = await R().action('cost.saveIngredient', { id, ...ingredientPayload({ ...current, ...data }) })
+    await refreshResources('ingredients','recipes','menus')
+    return result
   },
   async delete(id: string) {
-    return R().action('cost.deleteIngredient', { id })
+    const result = await R().action('cost.deleteIngredient', { id })
+    await refreshResources('ingredients','recipes','menus')
+    return result
   },
   async updateStok(id: string, stok: number) {
-    return R().action('cost.adjustStock', { id, type: 'adjust', stockQuantity: stok })
+    const result = await R().action('cost.adjustStock', { id, type: 'adjust', stockQuantity: stok })
+    await refreshResources('inventory','ingredients')
+    return result
   },
   async updateHarga(bahanId: string, _bahanNama: string, _hargaLama: number, hargaBaru: number, catatan: string, _updatedBy?: string) {
-    return R().action('cost.updateIngredientPrice', { id: bahanId, purchasePrice: hargaBaru, notes: catatan })
+    const result = await R().action('cost.updateIngredientPrice', { id: bahanId, purchasePrice: hargaBaru, notes: catatan })
+    await refreshResources('priceHistory','ingredients','recipes','menus')
+    return result
   },
-}
-
-export async function cascadeSettingsRecalculate(_settings?: { overhead:number; labor:number; biayaLain:number }) {
-  return Promise.resolve()
 }
 
 export const RiwayatService = {
   subscribe(cb: (list: RiwayatHarga[]) => void) {
-    return subscribe(async () => {
+    return subscribe('priceHistory', async () => {
       const res = await R().action<{ items: Record<string, unknown>[] }>('cost.listPriceHistory')
       return res.items.map(row => ({
         id: String(row.id),
@@ -260,7 +299,7 @@ export const RiwayatService = {
 
 export const InventoriService = {
   subscribe(cb: (list: InventoriLog[]) => void) {
-    return subscribe(async () => {
+    return subscribe('inventory', async () => {
       const res = await R().action<{ items: Record<string, unknown>[] }>('cost.listInventoryLogs')
       return res.items.map(row => ({
         id: String(row.id),
@@ -276,70 +315,108 @@ export const InventoriService = {
     }, cb)
   },
   async logMasuk(bahanId: string, _bahanNama: string, qty: number, _satuan: string, catatan: string) {
-    return R().action('cost.adjustStock', { id: bahanId, type: 'masuk', quantity: qty, notes: catatan })
+    const result = await R().action('cost.adjustStock', { id: bahanId, type: 'masuk', quantity: qty, notes: catatan })
+    await refreshResources('inventory','ingredients')
+    return result
   },
   async logKeluar(bahanId: string, _bahanNama: string, qty: number, _satuan: string, catatan: string) {
-    return R().action('cost.adjustStock', { id: bahanId, type: 'keluar', quantity: qty, notes: catatan })
+    const result = await R().action('cost.adjustStock', { id: bahanId, type: 'keluar', quantity: qty, notes: catatan })
+    await refreshResources('inventory','ingredients')
+    return result
   },
   async logAdjust(bahanId: string, _bahanNama: string, stokBaru: number, _satuan: string, catatan: string) {
-    return R().action('cost.adjustStock', { id: bahanId, type: 'adjust', stockQuantity: stokBaru, notes: catatan })
+    const result = await R().action('cost.adjustStock', { id: bahanId, type: 'adjust', stockQuantity: stokBaru, notes: catatan })
+    await refreshResources('inventory','ingredients')
+    return result
   },
 }
 
 export const RecipeService = {
   subscribe(cb: (list: Recipe[]) => void) {
-    return subscribe(async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listRecipes')).items.map(recipe), cb)
+    return subscribe('recipes', async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listRecipes')).items.map(recipe), cb)
   },
   async add(data: Omit<Recipe, 'id' | 'createdAt' | 'updatedAt'>) {
-    return R().action('cost.saveRecipe', recipePayload(data))
+    const result = await R().action('cost.saveRecipe', recipePayload(data))
+    await refreshResources('recipes','menus')
+    return result
   },
   async update(id: string, data: Partial<Omit<Recipe, 'id' | 'createdAt'>>) {
-    return R().action('cost.saveRecipe', { id, ...recipePayload(data) })
+    const result = await R().action('cost.saveRecipe', { id, ...recipePayload(data) })
+    await refreshResources('recipes','menus')
+    return result
   },
   async promote(id: string, _updatedBy?: string) {
-    return R().action('cost.promoteRecipe', { id })
+    const result = await R().action('cost.promoteRecipe', { id })
+    await refreshResources('recipes','menus')
+    return result
   },
   async delete(id: string) {
-    return R().action('cost.deleteRecipe', { id })
+    const result = await R().action('cost.deleteRecipe', { id })
+    await refreshResources('recipes','menus')
+    return result
   },
 }
 
+const loadMenus = async (settings: Settings) =>
+  (await R().action<{ items: Record<string, unknown>[] }>('cost.listMenus')).items.map(row => menu(row, settings))
+
 export const MenuService = {
   subscribe(cb: (list: Menu[]) => void) {
-    return subscribe(async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listMenus')).items.map(menu), cb)
+    return subscribe('menus', async () => {
+      const settings = await SettingsService.get()
+      return loadMenus(settings)
+    }, cb)
   },
   async add(data: Omit<Menu, 'id' | 'createdAt' | 'updatedAt'>) {
-    return R().action('cost.saveMenu', menuPayload(data))
+    const settings = await SettingsService.get()
+    const result = await R().action('cost.saveMenu', menuPayload(data, settings.target))
+    await refreshResources('menus')
+    return result
   },
   async update(id: string, data: Partial<Omit<Menu, 'id' | 'createdAt'>>) {
-    return R().action('cost.saveMenu', { id, ...menuPayload(data) })
+    const settings = await SettingsService.get()
+    const current = (await loadMenus(settings)).find(item => item.id === id)
+    if (!current) throw new Error('Menu tidak ditemukan')
+    const result = await R().action('cost.saveMenu', { id, ...menuPayload({ ...current, ...data }, settings.target) })
+    await refreshResources('menus')
+    return result
   },
   async delete(id: string) {
-    return R().action('cost.deleteMenu', { id })
+    const result = await R().action('cost.deleteMenu', { id })
+    await refreshResources('menus')
+    return result
   },
 }
 
 export const KategoriService = {
   subscribe(cb: (list: Kategori[]) => void) {
-    return subscribe(async () => {
+    return subscribe('categories', async () => {
       const groups = await Promise.all(['menu', 'ingredient', 'recipe'].map(group => R().action<{ items: Record<string, unknown>[] }>('cost.listCategories', { group })))
       return groups.flatMap(group => group.items.map(category))
     }, cb)
   },
   subscribeByGrup(grup: 'bahan'|'recipe'|'menu', cb: (list: Kategori[]) => void) {
     const group = grup === 'bahan' ? 'ingredient' : grup
-    return subscribe(async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listCategories', { group })).items.map(category), cb)
+    return subscribe('categories', async () => (await R().action<{ items: Record<string, unknown>[] }>('cost.listCategories', { group })).items.map(category), cb)
   },
   async add(nama: string, grup: 'bahan'|'recipe'|'menu') {
-    return R().action('cost.saveCategory', { name: nama, group: grup === 'bahan' ? 'ingredient' : grup })
+    const result = await R().action('cost.saveCategory', { name: nama, group: grup === 'bahan' ? 'ingredient' : grup })
+    await refreshResources('categories')
+    return result
   },
-  async update(id: string, nama: string) {
-    return R().action('cost.saveCategory', { id, name: nama, group: 'menu' })
+  async update(id: string, nama: string, grup: 'bahan'|'recipe'|'menu') {
+    const result = await R().action('cost.saveCategory', { id, name: nama, group: grup === 'bahan' ? 'ingredient' : grup })
+    await refreshResources('categories')
+    return result
   },
-  async updateGrup(id: string, grup: 'bahan'|'recipe'|'menu') {
-    return R().action('cost.saveCategory', { id, name: '', group: grup === 'bahan' ? 'ingredient' : grup })
+  async updateGrup(id: string, nama: string, grup: 'bahan'|'recipe'|'menu') {
+    const result = await R().action('cost.saveCategory', { id, name: nama, group: grup === 'bahan' ? 'ingredient' : grup })
+    await refreshResources('categories')
+    return result
   },
-  async delete(id: string) {
-    return R().action('cost.deleteCategory', { id, group: 'menu' })
+  async delete(id: string, grup: 'bahan'|'recipe'|'menu') {
+    const result = await R().action('cost.deleteCategory', { id, group: grup === 'bahan' ? 'ingredient' : grup })
+    await refreshResources('categories')
+    return result
   },
 }

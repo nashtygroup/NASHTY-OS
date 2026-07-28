@@ -7,6 +7,7 @@ import RecipePage    from '@/pages/RecipePage'
 import RndPage       from '@/pages/RndPage'
 import MenuPage      from '@/pages/MenuPage'
 import BahanPage     from '@/pages/BahanPage'
+import InventoriPage from '@/pages/InventoriPage'
 import RiwayatPage   from '@/pages/RiwayatPage'
 import SettingsPage  from '@/pages/SettingsPage'
 
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="recipe"     element={<RecipePage />} />
         <Route path="rnd"        element={<RndPage />} />
         <Route path="bahan"      element={<BahanPage />} />
+        <Route path="inventori"  element={<InventoriPage />} />
         <Route path="riwayat"    element={<RiwayatPage />} />
         <Route path="settings"   element={<SettingsPage />} />
         <Route path="*"          element={<Navigate to="/dashboard" replace />} />

@@ -61,7 +61,6 @@ export default function BahanPage() {
         hargaBeli:parseFloat(form.hargaBeli)||0,
         yieldPct:(parseFloat(form.yieldPct)||100)/100,
         supplier:form.supplier,
-        stok:0, stokMin:0,
         hargaSatuan:hargaBersih,
         createdBy:user?.email||'',
       }
@@ -71,7 +70,7 @@ export default function BahanPage() {
         toast.dismiss(tid)
         toast.success('Bahan diperbarui — semua HPP dihitung ulang')
       } else {
-        await BahanService.add(payload)
+        await BahanService.add({ ...payload, stok: 0, stokMin: 0 })
         toast.success('Bahan disimpan')
       }
       setPanel(false); resetForm()

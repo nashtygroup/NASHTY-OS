@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useSettings } from '@/context/SettingsContext'
 import { useAuth } from '@/context/AuthContext'
-import { KategoriService, BahanService, RecipeService, MenuService, cascadeSettingsRecalculate } from '@/lib/services'
+import { KategoriService, BahanService, RecipeService, MenuService } from '@/lib/services'
 import type { Settings, Kategori, Bahan, Recipe, Menu } from '@/types'
 import { hitungHargaBersih } from '@/types'
 import toast from 'react-hot-toast'
@@ -275,20 +275,14 @@ export default function SettingsPage() {
       }
       const tid = toast.loading('Menyimpan & recalculate menu...')
       await saveSettings(cleanForm)
-      // Recalculate all menus with new overhead/labor percentages
-      await cascadeSettingsRecalculate({
-        overhead:  cleanForm.overhead,
-        labor:     cleanForm.labor,
-        biayaLain: cleanForm.biayaLain,
-      })
       toast.dismiss(tid)
       toast.success('Pengaturan disimpan — semua menu dihitung ulang')
     } catch(e) { console.error(e); toast.error('Gagal menyimpan') } finally { setSaving(false) }
   }
 
   const addKat    = async () => { if(!newKatNama.trim()) return; await KategoriService.add(newKatNama.trim(), newKatGrup); setNewKatNama(''); toast.success('Kategori ditambahkan') }
-  const updateKat = async (id:string) => { if(!editKatNama.trim()) return; await KategoriService.update(id,editKatNama.trim()); setEditKatId(null); toast.success('Kategori diperbarui') }
-  const deleteKat = async (id:string) => { await KategoriService.delete(id); toast.success('Kategori dihapus') }
+  const updateKat = async (id:string, grup:'bahan'|'recipe'|'menu') => { if(!editKatNama.trim()) return; await KategoriService.update(id,editKatNama.trim(),grup); setEditKatId(null); toast.success('Kategori diperbarui') }
+  const deleteKat = async (id:string, grup:'bahan'|'recipe'|'menu') => { await KategoriService.delete(id,grup); toast.success('Kategori dihapus') }
 
   const userEmail = user?.email || 'unknown'
 
@@ -467,7 +461,7 @@ export default function SettingsPage() {
                         defaultValue=""
                         onChange={async e=>{
                           if(!e.target.value) return
-                          await KategoriService.updateGrup(k.id, e.target.value as 'bahan'|'recipe'|'menu')
+                          await KategoriService.updateGrup(k.id, k.nama, e.target.value as 'bahan'|'recipe'|'menu')
                           toast.success(`"${k.nama}" → ${e.target.value}`)
                         }}>
                         <option value="">Pilih grup...</option>
@@ -497,14 +491,14 @@ export default function SettingsPage() {
                             ? <>
                                 <input className="form-input" style={{flex:1}} value={editKatNama} autoFocus
                                   onChange={e=>setEditKatNama(e.target.value)}
-                                  onKeyDown={e=>{if(e.key==='Enter')updateKat(k.id);if(e.key==='Escape')setEditKatId(null)}}/>
-                                <button className="btn btn-primary btn-xs" onClick={()=>updateKat(k.id)}>Simpan</button>
+                                  onKeyDown={e=>{if(e.key==='Enter')updateKat(k.id,grup);if(e.key==='Escape')setEditKatId(null)}}/>
+                                <button className="btn btn-primary btn-xs" onClick={()=>updateKat(k.id,grup)}>Simpan</button>
                                 <button className="btn btn-ghost btn-xs" onClick={()=>setEditKatId(null)}>Batal</button>
                               </>
                             : <>
                                 <span style={{flex:1,fontSize:13.5,color:'var(--text)'}}>{k.nama}</span>
                                 <button className="btn btn-ghost btn-xs" onClick={()=>{setEditKatId(k.id);setEditKatNama(k.nama)}}>Edit</button>
-                                <button className="btn btn-xs" style={{background:'var(--danger-d)',color:'var(--danger)',border:'1px solid var(--danger-b)'}} onClick={()=>deleteKat(k.id)}>Hapus</button>
+                                <button className="btn btn-xs" style={{background:'var(--danger-d)',color:'var(--danger)',border:'1px solid var(--danger-b)'}} onClick={()=>deleteKat(k.id,grup)}>Hapus</button>
                               </>
                           }
                         </div>
