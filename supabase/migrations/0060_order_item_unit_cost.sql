@@ -22,9 +22,16 @@ end;
 $$;
 
 drop trigger if exists order_items_capture_unit_cost on public.order_items;
-create trigger order_items_capture_unit_cost
-  before insert on public.order_items
-  for each row execute function public.capture_order_item_unit_cost();
+-- The original project already keeps this cost with its own trigger.
+do $$
+begin
+  if not exists (select 1 from pg_catalog.pg_trigger where tgrelid = 'public.order_items'::regclass and tgname = 'order_items_set_cost_snapshot') then
+    create trigger order_items_capture_unit_cost
+      before insert on public.order_items
+      for each row execute function public.capture_order_item_unit_cost();
+  end if;
+end;
+$$;
 
 revoke all on function public.capture_order_item_unit_cost() from public, anon, authenticated;
 
