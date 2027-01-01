@@ -117,20 +117,9 @@ let currentReportFilter = 'Hari Ini';
 let currentReportTab = 'sales';
 
 function reportPaymentMethodLabel(value) {
-  const labels = {
-    tunai: 'Tunai',
-    cash: 'Tunai',
-    qris: 'QRIS',
-    transfer: 'Transfer',
-    bca: 'BCA',
-    debit: 'Debit',
-    gofood: 'GoFood',
-    grabfood: 'GrabFood',
-    shopee: 'ShopeeFood',
-    shopeefood: 'ShopeeFood'
-  };
-  const key = String(value || '').trim().toLowerCase();
-  return labels[key] || (key ? key.toUpperCase() : 'Lainnya');
+  const key = String(value || '').trim();
+  const known = window.NashtyPayments.find(key);
+  return known ? known.name : (key ? key.toUpperCase() : 'Lainnya');
 }
 
 async function loadReportData(filter) {

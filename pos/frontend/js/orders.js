@@ -4,12 +4,20 @@
     function paymentDeliveryOrderType(method) {
       return ({ gofood: 'gofood', grabfood: 'grabfood', shopee: 'shopeefood' })[method] || '';
     }
-    function paymentMethodKey(value) {
-      const key = String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (key === 'tunai') return 'cash';
-      if (key === 'grab') return 'grabfood';
-      if (key === 'shopee' || key === 'shopeefood') return 'shopee';
-      return key;
+    const PAYMENT_CARD_SVG = color => '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>';
+    const escapePaymentName = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+    // Active methods from Backoffice, drawn with the POS icons where one exists.
+    function activePaymentMethods(baseMethods, configuredMethods) {
+      const baseById = new Map(baseMethods.map(pm => [pm.id, pm]));
+      return window.NashtyPayments.catalog(configuredMethods)
+        .filter(pm => pm.status === 'active')
+        .map(pm => {
+          const base = baseById.get(pm.posId);
+          if (base) return { ...base, label: pm.name };
+          if (pm.builtin) return null;
+          return { id: pm.posId, label: escapePaymentName(pm.name), color: pm.color, svg: PAYMENT_CARD_SVG(pm.color) };
+        })
+        .filter(Boolean);
     }
     async function showPayModal() {
       if (document.getElementById('pay-ov')) return;
@@ -37,7 +45,7 @@
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="18" y="18" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/></svg>'
         },
         {
-          id: 'bca', label: 'BCA', color: '#1E40AF',
+          id: 'bca', label: 'Debit BCA', color: '#1E40AF',
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#1E40AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/><text x="5" y="19" font-size="5" fill="#1E40AF" stroke="none">BCA</text></svg>'
         },
         {
@@ -65,14 +73,7 @@
       let PMS = PMS_ALL;
       try {
         const configuredMethods = await API.settings.getPaymentMethods();
-        if (configuredMethods.length > 0) {
-          const activeNames = new Set(
-            configuredMethods
-              .filter(pm => pm.status === 'active')
-              .map(pm => paymentMethodKey(pm.name))
-          );
-          PMS = PMS_ALL.filter(pm => pm.id === 'openbill' || activeNames.has(paymentMethodKey(pm.id)) || activeNames.has(paymentMethodKey(pm.label)));
-        }
+        PMS = activePaymentMethods(PMS_ALL, configuredMethods).concat(PMS_ALL.filter(pm => pm.id === 'openbill'));
       } catch (error) {
         console.warn('Gagal memuat metode pembayaran, menggunakan default:', error);
       }
@@ -338,7 +339,6 @@
         var now = new Date();
         var hh = String(now.getHours()).padStart(2, '0');
         var mm = String(now.getMinutes()).padStart(2, '0');
-        var PM_LABELS = { cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', transfer: 'Transfer' };
         var queueNo = queueNoFromOrderNumber(orderNo) || nextLocalQueueNo(now);
         HISTORY.unshift({
           id: newId,
@@ -349,7 +349,7 @@
           cashier: (typeof currentUser !== 'undefined' && currentUser) ? currentUser.name : 'Kasir',
           date: now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0'),
           time: hh + ':' + mm,
-          method: isOpenBill ? 'Open Bill' : (PM_LABELS[pmSel] || pmSel),
+          method: isOpenBill ? 'Open Bill' : window.NashtyPayments.label(pmSel),
           paymentStatus: isOpenBill ? 'pending' : 'paid',
           status: isOpenBill ? 'open_bill' : 'done',
           sub: sub, disc: disc, tax: tax, svc: svc, tips: 0, total: grand,

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nashty-pos-v21-thermal-printer-final';
+const CACHE_NAME = 'nashty-pos-v22-client-fixes';
 const ASSETS = [
   './',
   './index.html',

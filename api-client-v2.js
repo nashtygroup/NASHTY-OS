@@ -16,7 +16,7 @@
 const API_BASE = window.NashtyCloud?.enabled ? '' : window.NashtyConfig.getApiBaseUrl();
 const CLOUD = window.NashtyCloud?.enabled ? window.NashtyCloud : null;
 const newIdempotencyKey = () => crypto.randomUUID();
-const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit', transfer: 'Transfer', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', shopeefood: 'ShopeeFood' };
+const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'Debit BCA', debit: 'Debit', transfer: 'Transfer', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', shopeefood: 'ShopeeFood' };
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SESSION_IDLE_MS = 60 * 60 * 1000;
 let sessionIdleTimer = null;
@@ -45,7 +45,7 @@ function normalizeOrderTypeForWrite(value) {
 }
 
 function normalizePaymentLabel(value) {
-  return PAYMENT_LABELS[String(value || '').trim().toLowerCase()] || value;
+  return PAYMENT_LABELS[String(value || '').trim().toLowerCase()] || (value && window.NashtyPayments?.label(value)) || value;
 }
 
 function normalizePaymentMethodForWrite(value) {
@@ -286,6 +286,7 @@ async function cloudSettings() {
   if (settingsResult.error) throw settingsResult.error;
   if (outletResult.error) throw outletResult.error;
   const settings = applyCloudOutletFeeSettings(mergeCloudSettings(settingsResult.data || []), outletResult.data);
+  window.NashtyPayments?.remember(settings.paymentMethods);
   return { success: true, settings, paymentMethods: Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [] };
 }
 
@@ -579,6 +580,7 @@ async function cloudCatalog(kind) {
   const table = kind === 'categories' ? 'categories' : 'products';
   let query = CLOUD.client.from(table).select('*').is('deleted_at', null).order(kind === 'categories' ? 'display_order' : 'name');
   if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
+  if (kind === 'categories') query = query.order('name');
   const { data, error } = await query;
   if (error) throw error;
   if (kind === 'categories') {
@@ -1255,7 +1257,7 @@ const API = {
       if (!outletId) throw new Error('No outlet ID provided or in session');
       if (CLOUD) {
         const [categoriesResult, productsResult, groupsResult, optionsResult, linksResult] = await Promise.all([
-          CLOUD.client.from('categories').select('*').eq('tenant_id', API.session.tenantId).eq('status', 'active').is('deleted_at', null).order('display_order'),
+          CLOUD.client.from('categories').select('*').eq('tenant_id', API.session.tenantId).eq('status', 'active').is('deleted_at', null).order('display_order').order('name'),
           CLOUD.client.from('products').select('*').eq('tenant_id', API.session.tenantId).eq('status', 'active').is('deleted_at', null).order('name'),
           CLOUD.client.from('modifier_groups').select('*').eq('tenant_id', API.session.tenantId).eq('status', 'active').is('deleted_at', null).order('display_order'),
           CLOUD.client.from('modifier_options').select('*').eq('tenant_id', API.session.tenantId).eq('status', 'active').is('deleted_at', null).order('display_order'),
@@ -1352,6 +1354,11 @@ const API = {
         return { success: true, products: (data || []).map(normalizeCloudProduct) };
       }
       return API.request(`/categories/${id}/products`);
+    },
+
+    async reorder(categoryIds) {
+      if (!CLOUD) throw new Error('Urutan kategori hanya bisa diubah di mode cloud');
+      return cloudModule('backoffice.reorderCategories', { categoryIds });
     },
 
     async delete(id) {

@@ -59,6 +59,7 @@ export function runtimeConfigFromEnvironment(env = process.env) {
     apiBaseUrl: env.NASHTY_API_BASE_URL || '',
     supabaseUrl: env.NASHTY_SUPABASE_URL || sourceConfig.supabaseUrl || '',
     supabasePublishableKey: env.NASHTY_SUPABASE_PUBLISHABLE_KEY || sourceConfig.supabasePublishableKey || '',
+    edgeFunctionProxyBaseUrl: env.NASHTY_EDGE_FUNCTION_PROXY_BASE_URL || '',
   };
   if ((env.CF_PAGES === '1' || env.NASHTY_REQUIRE_CLOUD_CONFIG === '1')
       && (!config.supabaseUrl || !config.supabasePublishableKey)) {
@@ -103,6 +104,7 @@ async function writeRuntimeConfig(root, output, config) {
     apiBaseUrl: config.apiBaseUrl || '',
     supabaseUrl: config.supabaseUrl || '',
     supabasePublishableKey: config.supabasePublishableKey || '',
+    edgeFunctionProxyBaseUrl: config.edgeFunctionProxyBaseUrl || '',
   };
   const serialized = JSON.stringify(allowedConfig).replaceAll('<', '\\u003c');
   const bootstrap = await readFile(join(root, 'runtime-config.js'), 'utf8');

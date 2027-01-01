@@ -12,25 +12,28 @@ PAGES.categories = () => {
 </div>
 <div class="card">
  <div class="card-h">
- <div><div class="card-t">Semua Kategori</div><div class="card-sub">Klik Edit untuk mengelola kategori dan produknya</div></div>
+ <div><div class="card-t">Semua Kategori</div><div class="card-sub">Pakai tombol ↑ ↓ untuk mengatur urutan di POS. Klik Edit untuk mengelola kategori dan produknya</div></div>
  <span class="badge badge-blue">${cats.length} kategori</span>
  </div>
  <div class="tbl-wrap">
  <table>
- <thead><tr><th style="width:32px"></th><th>#</th><th>Nama Kategori</th><th>Deskripsi</th><th>Produk</th><th>Status</th><th>Aksi</th></tr></thead>
+ <thead><tr><th style="width:76px">Urutan</th><th>#</th><th>Nama Kategori</th><th>Deskripsi</th><th>Produk</th><th>Status</th><th>Aksi</th></tr></thead>
  <tbody>
  ${cats.length ? cats.map((c, i) => `
  <tr class="drag-row" id="cat-row-${c.id}">
- <td><span class="drag-handle">⠿</span></td>
- <td class="mono">${c.order || i + 1}</td>
+ <td><div style="display:flex;gap:4px">
+ <button class="btn btn-sm" aria-label="Naikkan kategori" title="Naikkan" onclick="moveCategory('${c.id}',-1)" ${i === 0 ? 'disabled' : ''}>↑</button>
+ <button class="btn btn-sm" aria-label="Turunkan kategori" title="Turunkan" onclick="moveCategory('${c.id}',1)" ${i === cats.length - 1 ? 'disabled' : ''}>↓</button>
+ </div></td>
+ <td class="mono">${i + 1}</td>
  <td class="bold">${c.name}</td>
  <td style="color:var(--txt3)">${c.desc || '—'}</td>
  <td><span class="badge badge-gray" id="cat-prod-count-${c.id}">${c.products || 0} produk</span></td>
  <td><span class="badge ${c.active ? 'badge-green' : 'badge-red'}" id="cat-status-badge-${c.id}">${c.active ? 'Aktif' : 'Nonaktif'}</span></td>
  <td>
  <div style="display:flex;gap:6px">
- <button class="btn btn-sm" id="cat-edit-btn-${c.id}" onclick="openCatEditPanel('${c.id}','${encodeURIComponent(c.name)}','${encodeURIComponent(c.desc || '')}',${c.active})">${ico('edit')} Edit</button>
- <button class="btn btn-sm btn-danger" onclick="deleteCategory('${c.id}','${encodeURIComponent(c.name)}')">${ico('del')}</button>
+ <button class="btn btn-sm" id="cat-edit-btn-${c.id}" onclick="openCatEditPanel('${c.id}','${encArg(c.name)}','${encArg(c.desc || '')}',${c.active})">${ico('edit')} Edit</button>
+ <button class="btn btn-sm btn-danger" onclick="deleteCategory('${c.id}','${encArg(c.name)}')">${ico('del')}</button>
  </div>
  </td>
  </tr>`).join('') : '<tr><td colspan="7" style="text-align:center;padding:20px;color:#999">Belum ada kategori</td></tr>'}
@@ -38,6 +41,35 @@ PAGES.categories = () => {
  </table>
  </div>
 </div>`;
+};
+
+// ── REORDER CATEGORIES ───────────────────────────────────────────────────────
+let categoryMoveInFlight = false;
+window.moveCategory = async function (catId, direction) {
+  if (categoryMoveInFlight) return;
+  const previous = window.CATEGORIES || [];
+  const from = previous.findIndex(c => c.id === catId);
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= previous.length) return;
+  const reordered = previous.slice();
+  [reordered[from], reordered[to]] = [reordered[to], reordered[from]];
+  const refresh = () => nav('categories', document.querySelector('.sb-item[onclick*="categories"]'));
+  categoryMoveInFlight = true;
+  window.CATEGORIES = reordered;
+  await refresh();
+  try {
+    const res = await API.categories.reorder(reordered.map(c => c.id));
+    if (!res || res.success === false) throw new Error(res?.error || 'Urutan tidak tersimpan');
+    toast('Urutan kategori disimpan', 'ok');
+  } catch (err) {
+    console.error(err);
+    window.CATEGORIES = previous;
+    toast('Gagal menyimpan urutan: ' + err.message, 'err');
+    await reloadCatalog();
+    await refresh();
+  } finally {
+    categoryMoveInFlight = false;
+  }
 };
 
 // ── OPEN CATEGORY ADD MODAL ──────────────────────────────────────────────────
@@ -177,8 +209,8 @@ window.openCatEditPanel = async function (catId, encodedName, encodedDesc, isAct
             <td>
               <div style="display:flex;gap:5px">
                 <button class="btn btn-sm" onclick="openProdModal('${p.id}')" title="Edit produk">${ico('edit')}</button>
-                <button class="btn btn-sm" onclick="removeProductFromCat('${p.id}','${encodeURIComponent(p.name)}','${catId}')" title="Lepaskan dari kategori" style="color:var(--ye)">⊘</button>
-                <button class="btn btn-sm btn-danger" onclick="deleteProdInCat('${p.id}','${encodeURIComponent(p.name)}','${catId}')" title="Hapus produk">${ico('del')}</button>
+                <button class="btn btn-sm" onclick="removeProductFromCat('${p.id}','${encArg(p.name)}','${catId}')" title="Lepaskan dari kategori" style="color:var(--ye)">⊘</button>
+                <button class="btn btn-sm btn-danger" onclick="deleteProdInCat('${p.id}','${encArg(p.name)}','${catId}')" title="Hapus produk">${ico('del')}</button>
               </div>
             </td>
           </tr>`).join('') : '<tr><td colspan="4" style="text-align:center;padding:20px;color:#999">Belum ada produk dalam kategori ini</td></tr>'}
@@ -389,7 +421,7 @@ PAGES.products = () => {
 </div>
 <div class="sf-bar">
  <div class="search-wrap"><input class="search-inp" id="prod-search" placeholder="Cari nama produk..." oninput="filterProducts()"></div>
- <select class="filter-select" id="prod-filter-cat" onchange="filterProducts()"><option value="">Semua Kategori</option>${cats.map(c => `<option value="${c.name}">${c.name}</option>`).join('')}</select>
+ <select class="filter-select" id="prod-filter-cat" onchange="filterProducts()"><option value="">Semua Kategori</option>${cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
  <select class="filter-select" id="prod-filter-status" onchange="filterProducts()"><option value="">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="soldout">Habis</option></select>
 </div>
 <div class="card">
@@ -409,6 +441,10 @@ PAGES.products = () => {
 </div>`;
 };
 
+function categoryNameById(id) {
+  return (window.CATEGORIES || []).find(c => String(c.id) === String(id))?.name || '';
+}
+
 function renderProductRows(prods) {
   if (!prods.length) return '<tr><td colspan="5" style="text-align:center;padding:20px;color:#999">Belum ada produk</td></tr>';
   return prods.map(p => `
@@ -422,7 +458,7 @@ function renderProductRows(prods) {
   </div>
   </div>
   </td>
-  <td><span class="badge badge-gray">${p.cat || '—'}</span></td>
+  <td><span class="badge badge-gray">${p.cat || categoryNameById(p.categoryId) || '—'}</span></td>
   <td class="mono">${fr(p.price)}</td>
   <td>
     <select onchange="changeProductStatus('${p.id}', this.value)" style="padding:4px 8px;border-radius:6px;font-family:var(--fn);font-size:12px;background:var(--sf);color:var(--txt);border:1px solid var(--brd)">
@@ -435,7 +471,7 @@ function renderProductRows(prods) {
   <div style="display:flex;gap:5px">
   <button class="btn btn-sm" onclick="openProdModal('${p.id}')">${ico('edit')} Edit</button>
   <button class="btn btn-sm" onclick="duplicateProd('${p.id}')">${ico('dup')}</button>
-  <button class="btn btn-sm btn-danger" onclick="archiveProd('${p.id}','${encodeURIComponent(p.name)}')">${ico('del')}</button>
+  <button class="btn btn-sm btn-danger" onclick="archiveProd('${p.id}','${encArg(p.name)}')">${ico('del')}</button>
   </div>
   </td>
   </tr>`).join('');
@@ -448,7 +484,7 @@ window.filterProducts = function () {
   const prods = window.PRODUCTS || [];
   const filtered = prods.filter(p => {
     const matchSearch = !search || p.name.toLowerCase().includes(search.toLowerCase());
-    const matchCat = !catFilter || p.cat === catFilter;
+    const matchCat = !catFilter || String(p.categoryId) === catFilter;
     const matchStatus = !statusFilter || p.status === statusFilter;
     return matchSearch && matchCat && matchStatus;
   });
@@ -786,9 +822,9 @@ ${mods.length === 0
  </div>
  </div>
  <div style="display:flex;gap:5px">
- <button class="btn btn-sm" onclick="openAssignProdModal('${m.id}','${encodeURIComponent(m.name)}')" title="Assign produk ke group ini" style="font-size:11px;padding:4px 8px">🔗 Assign</button>
- <button class="btn btn-icon btn-sm" onclick="editModModal('${m.id}','${encodeURIComponent(m.name)}','${encodeURIComponent(m.desc || '')}','${m.type}',${m.required},${m.min},${m.max})" title="Edit group">${ico('edit')}</button>
- <button class="btn btn-icon btn-sm btn-danger" onclick="deleteModGroup('${m.id}','${encodeURIComponent(m.name)}')" title="Hapus group">${ico('del')}</button>
+ <button class="btn btn-sm" onclick="openAssignProdModal('${m.id}','${encArg(m.name)}')" title="Assign produk ke group ini" style="font-size:11px;padding:4px 8px">🔗 Assign</button>
+ <button class="btn btn-icon btn-sm" onclick="editModModal('${m.id}','${encArg(m.name)}','${encArg(m.desc || '')}','${m.type}',${m.required},${m.min},${m.max})" title="Edit group">${ico('edit')}</button>
+ <button class="btn btn-icon btn-sm btn-danger" onclick="deleteModGroup('${m.id}','${encArg(m.name)}')" title="Hapus group">${ico('del')}</button>
  </div>
  </div>
 
@@ -808,9 +844,9 @@ ${mods.length === 0
  <span style="font-size:13px;font-weight:500">${it.name}</span>
  ${it.price > 0 ? `<span style="font-size:11px;color:var(--gn);margin-left:6px">+${fr(it.price)}</span>` : ''}
  </div>
- <button class="btn btn-sm btn-danger" onclick="deleteModOption('${it.id}','${encodeURIComponent(it.name)}','${m.id}')" title="Hapus item" style="padding:3px 8px;font-size:11px">✕</button>
+ <button class="btn btn-sm btn-danger" onclick="deleteModOption('${it.id}','${encArg(it.name)}','${m.id}')" title="Hapus item" style="padding:3px 8px;font-size:11px">✕</button>
  </div>`).join('') : '<div style="font-size:12px;color:var(--txt3);text-align:center;padding:8px">Belum ada opsi</div>'}
- <button class="btn btn-sm" style="width:100%;justify-content:center;margin-top:4px" onclick="openAddOptionModal('${m.id}','${encodeURIComponent(m.name)}')">${ico('plus')} Tambah Opsi</button>
+ <button class="btn btn-sm" style="width:100%;justify-content:center;margin-top:4px" onclick="openAddOptionModal('${m.id}','${encArg(m.name)}')">${ico('plus')} Tambah Opsi</button>
  </div>
  </div>`).join('')}
 </div>`}
@@ -1035,7 +1071,7 @@ window.toggleModProds = async function (groupId) {
         </div>
         <div style="display:flex;gap:4px;align-items:center">
           <span class="badge ${p.status === 'active' ? 'badge-green' : 'badge-gray'}" style="font-size:10px">${p.status === 'active' ? 'Aktif' : p.status}</span>
-          <button class="btn btn-sm btn-danger" onclick="unassignProductFromMod('${groupId}','${p.id}','${encodeURIComponent(p.name)}')" style="padding:3px 7px;font-size:11px" title="Lepas dari group">✕</button>
+          <button class="btn btn-sm btn-danger" onclick="unassignProductFromMod('${groupId}','${p.id}','${encArg(p.name)}')" style="padding:3px 7px;font-size:11px" title="Lepas dari group">✕</button>
         </div>
       </div>`).join('');
     }

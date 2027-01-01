@@ -223,3 +223,15 @@ test('module data maps database validation errors to safe non-500 responses', as
     (error) => error.code === '22023' && error.status === 422 && error.message === 'module validation failed',
   );
 });
+
+test('category reorder needs a manager and uses its own RPC', async () => {
+  const calls = [];
+  const build = role => createModuleDataHandler({
+    auth, sessions: { findByTokenHash: async () => session(role) },
+    service: { rpc: async (name, input) => { calls.push([name, input.p_action]); return { data: { success: true }, error: null }; } },
+  });
+  const send = role => build(role)(request('backoffice.reorderCategories', { categoryIds: [] }, '550e8400-e29b-41d4-a716-446655440009'), context);
+  await assert.rejects(() => send('cashier'), (error) => error.code === 'FORBIDDEN');
+  assert.equal((await send('manager')).status, 200);
+  assert.deepEqual(calls, [['backoffice_reorder_categories', 'backoffice.reorderCategories']]);
+});

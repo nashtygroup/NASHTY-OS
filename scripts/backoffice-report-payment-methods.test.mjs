@@ -21,8 +21,7 @@ test('sales report API includes payment-method breakdown in local and cloud mode
 
 test('sales report renders and exports Tunai as a payment method', () => {
   assert.match(reportsPage, /function reportPaymentMethodLabel\(/);
-  assert.match(reportsPage, /cash:\s*'Tunai'/);
-  assert.match(reportsPage, /tunai:\s*'Tunai'/);
+  assert.match(reportsPage, /window\.NashtyPayments\.find\(key\)/);
   assert.match(reportsPage, /Per Metode Pembayaran/);
   assert.match(reportsPage, /Payment Method/);
   assert.match(reportsPage, /reportData\.sales\?\.byPaymentMethod/);

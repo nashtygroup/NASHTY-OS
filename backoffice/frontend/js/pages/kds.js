@@ -136,7 +136,7 @@ PAGES['kds-time'] = async () => {
         <td><span class="badge badge-yellow">${Math.round(c.avgTime * 0.8)} – ${c.avgTime} mnt</span></td>
         <td><span class="badge badge-red">> ${c.avgTime} mnt</span></td>
         <td>
-          <button class="btn btn-sm" onclick="openProductionTimeModal('${c.id}','${encodeURIComponent(c.name)}',${c.avgTime})">${ico('edit')} Ubah Target</button>
+          <button class="btn btn-sm" onclick="openProductionTimeModal('${c.id}','${encArg(c.name)}',${c.avgTime})">${ico('edit')} Ubah Target</button>
         </td>
       </tr>`).join('')}
       </tbody>

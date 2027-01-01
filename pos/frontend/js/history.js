@@ -295,13 +295,6 @@
     let settlePmSel = 'cash';
     let settleCashIn = '';
 
-    function settlePaymentMethodKey(value) {
-      if (typeof paymentMethodKey === 'function') return paymentMethodKey(value);
-      const key = String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-      if (key === 'tunai') return 'cash';
-      return key;
-    }
-
     async function settlePaymentMethods() {
       const baseMethods = [
         {
@@ -317,7 +310,7 @@
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="18" y="18" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/></svg>'
         },
         {
-          id: 'bca', label: 'BCA', color: '#1E40AF',
+          id: 'bca', label: 'Debit BCA', color: '#1E40AF',
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#1E40AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/><text x="5" y="19" font-size="5" fill="#1E40AF" stroke="none">BCA</text></svg>'
         },
         {
@@ -328,14 +321,7 @@
 
       try {
         const configuredMethods = await API.settings.getPaymentMethods();
-        if (!configuredMethods.length) return baseMethods;
-        const activeNames = new Set(
-          configuredMethods
-            .filter(pm => pm.status === 'active')
-            .map(pm => settlePaymentMethodKey(pm.name))
-        );
-        const filtered = baseMethods.filter(pm => activeNames.has(settlePaymentMethodKey(pm.id)) || activeNames.has(settlePaymentMethodKey(pm.label)));
-        return filtered.length ? filtered : baseMethods;
+        return activePaymentMethods(baseMethods, configuredMethods);
       } catch (error) {
         console.warn('Gagal memuat metode pembayaran Open Bill, menggunakan default:', error);
         return baseMethods;
@@ -398,7 +384,7 @@
         + '<div style="font-size:12px;color:var(--txt3);text-align:center">Order <strong style="color:var(--txt)">' + selTxn.no + '</strong></div>'
         + '<div class="pay-total-box"><div class="pay-total-lbl">Total Tagihan</div><div class="pay-total-amt">' + fr(total) + '</div></div>'
         + '<div class="pm-lbl">Metode Pembayaran</div>'
-        + '<div class="pm-grid" style="grid-template-columns:repeat(2,1fr);flex:0 0 auto">' + pmHtml + '</div>'
+        + '<div class="pm-grid" style="grid-template-columns:repeat(2,1fr)">' + pmHtml + '</div>'
         + '</div>'
         + '<div class="pay-mid">'
         + '<div style="flex:1;position:relative;display:flex;flex-direction:column;min-height:0">'

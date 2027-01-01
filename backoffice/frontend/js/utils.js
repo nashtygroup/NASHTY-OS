@@ -1,6 +1,8 @@
 // 
 // UTILS
 // 
+// encodeURIComponent leaves ' ( ) * ! alone, and ' ends the string in onclick="fn('...')".
+function encArg(value){return encodeURIComponent(value??'').replace(/['()*!]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())}
 function fr(n){return 'Rp '+(n||0).toLocaleString('id-ID')}
 
 function ico(name){

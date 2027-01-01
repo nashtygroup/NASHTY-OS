@@ -29,14 +29,6 @@
         : settings.serviceChargeEnabled !== false && settings.serviceChargeEnabled !== 'false' && settings.serviceChargeEnabled !== 0 && settings.serviceChargeEnabled !== '0';
       return posRateLabel('Service', enabled ? settings.serviceCharge : 0, 5);
     }
-    const POS_PAYMENT_DEDUCTION_RULES = {
-      gofood: { label: 'GoFood', commissionRate: 20, fixedFee: 1000 },
-      grabfood: { label: 'GrabFood', commissionRate: 20, fixedFee: 0 },
-      shopeefood: { label: 'ShopeeFood', commissionRate: 20, fixedFee: 0 },
-      qris: { label: 'QRIS', commissionRate: 0.7, fixedFee: 0 },
-      debitbca: { label: 'Debit BCA', commissionRate: 0.15, fixedFee: 0 },
-      debitnonbca: { label: 'Debit Non-BCA', commissionRate: 1, fixedFee: 0 }
-    };
     function paymentDeductionKey(label) {
       const key = String(label || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       if (key === 'shopee' || key === 'shopeefood') return 'shopeefood';
@@ -47,41 +39,15 @@
       if (key === 'debit' || key === 'debitnonbca') return 'debitnonbca';
       return key;
     }
-    function paymentDeductionFormula(row, rule) {
-      const parts = [];
-      if (rule.commissionRate) parts.push(rule.commissionRate + '%');
-      if (rule.fixedFee) parts.push(fr(rule.fixedFee) + ' × ' + Number(row.count || 0).toLocaleString('id-ID') + ' txn');
-      return parts.join(' + ');
-    }
-    function calculatePaymentDeductions(paymentRows) {
-      return (paymentRows || []).map(function (row) {
-        const rule = POS_PAYMENT_DEDUCTION_RULES[paymentDeductionKey(row.label)];
-        if (!rule) return null;
-        const transactionCount = Math.max(0, Number(row.count) || 0);
-        const fixedFeeAmount = rule.fixedFee * transactionCount;
-        const commissionAmount = Math.round(row.total * rule.commissionRate / 100);
-        const totalDeduction = fixedFeeAmount + commissionAmount;
-        return {
-          label: rule.label,
-          count: transactionCount,
-          total: row.total,
-          formula: paymentDeductionFormula(row, rule),
-          fixedFeeAmount,
-          commissionAmount,
-          totalDeduction,
-          netReceived: row.total - totalDeduction
-        };
-      }).filter(function (row) { return row && row.totalDeduction > 0; });
-    }
     function mergeSettlementPaymentRows(paymentRows, breakdown) {
       var rows = paymentRows || [];
       var entries = Object.entries(breakdown || {});
       if (!entries.length) return rows;
       return entries.map(function (entry) {
-        var key = paymentDeductionKey(entry[0]);
-        var matchedRow = rows.find(function (row) { return paymentDeductionKey(row.label) === key; });
+        var key = laporanPaymentKey(entry[0]);
+        var matchedRow = rows.find(function (row) { return laporanPaymentKey(row.label) === key; });
         return {
-          label: matchedRow ? matchedRow.label : entry[0],
+          label: matchedRow ? matchedRow.label : window.NashtyPayments.label(entry[0]),
           count: matchedRow ? matchedRow.count : 0,
           total: Number(entry[1] || 0)
         };
@@ -155,7 +121,7 @@
         allTodayOrders = await fetchOrdersForLaporan(reportOptions);
       } catch (e) { console.error('Failed to fetch full history for laporan', e); }
 
-      var PMC = { 'Tunai': '#22C55E', 'QRIS': '#3B82F6', 'BCA': '#1E40AF', 'Debit': '#A855F7', 'GoFood': '#E3175B', 'GrabFood': '#00B14F', 'ShopeeFood': '#EE4D2D', 'Transfer': '#06B6D4' };
+      var PMC = { 'Tunai': '#22C55E', 'QRIS': '#3B82F6', 'Debit BCA': '#1E40AF', 'Debit': '#A855F7', 'GoFood': '#E3175B', 'GrabFood': '#00B14F', 'ShopeeFood': '#EE4D2D', 'Transfer': '#06B6D4' };
       var TYC = { 'dine': '#E4540C', 'take': '#3B82F6', 'gofood': '#E3175B', 'grabfood': '#00B14F', 'shopee': '#EE4D2D', 'GoFood': '#E3175B', 'GrabFood': '#00B14F', 'ShopeeFood': '#EE4D2D', 'dine-in': '#E4540C', 'takeaway': '#3B82F6', 'shopeefood': '#EE4D2D' };
       var done = allTodayOrders.filter(function (h) { return h.status === 'done'; });
       var voided = allTodayOrders.filter(function (h) { return h.status === 'voided' || h.status === 'cancelled'; });
@@ -193,9 +159,6 @@
       }
       var doneCount = options.settlement ? Number(options.settlement.order_count ?? options.settlement.orderCount ?? 0) : done.length;
       var voidedCount = options.settlement ? Number(options.settlement.void_count ?? options.settlement.voidCount ?? 0) : voided.length;
-      var paymentDeductions = calculatePaymentDeductions(pms);
-      var totalPaymentDeductions = paymentDeductions.reduce(function (s, p) { return s + p.totalDeduction; }, 0);
-      var netAfterPaymentDeductions = tColl - totalPaymentDeductions;
       var tyM = {}; done.forEach(function (h) { var t = h.type || 'dine'; if (!tyM[t]) tyM[t] = { type: t, count: 0, total: 0 }; tyM[t].count++; tyM[t].total += h.total; });
       var types = Object.values(tyM).sort(function (a, b) { return b.total - a.total; });
       var tyT = types.reduce(function (s, t) { return s + t.count; }, 0);
@@ -208,25 +171,21 @@
         : 'Laporan hari ini';
       var taxLabel = posTaxLabel();
       var serviceLabel = posServiceLabel();
-      lastLaporanSummary = { ds, reportDate, generatedAt: now.toLocaleString('id-ID'), gSales, tDisc, tRefund, netSales, tTax, tSvc, taxLabel, serviceLabel, totalCogs, tColl, paymentDeductions, totalPaymentDeductions, netAfterPaymentDeductions, done: doneCount, voided: voidedCount, refundCount: refundsForReport.length, pms, types, prods, tItems, tPRev, refunds: refundsForReport.slice() };
+      lastLaporanSummary = { ds, reportDate, generatedAt: now.toLocaleString('id-ID'), gSales, tDisc, tRefund, netSales, tTax, tSvc, taxLabel, serviceLabel, totalCogs, tColl, done: doneCount, voided: voidedCount, refundCount: refundsForReport.length, pms, types, prods, tItems, tPRev, refunds: refundsForReport.slice() };
       var h = '<div class="lap-scroll">';
       h += '<div class="lap-topbar"><div class="lap-bo-note" style="margin-bottom:0"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>' + ds + ' - ' + periodNote + '.</div><div class="lap-top-actions"><button class="lap-btn" onclick="showPreviousSettlements()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13a9 9 0 1 0 2.59-7.36L3 8"/><path d="M12 7v5l4 2"/></svg>7 Laporan Shift Terakhir</button><button class="lap-btn" onclick="renderLaporan()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>Refresh</button></div></div>';
       h += '<div class="lap-kpi-strip">' + lapKpi('Gross Sales', frS(gSales), doneCount + ' transaksi selesai', '#E4540C') + lapKpi('Net Sales', frS(netSales), 'Setelah diskon & refund', '#16A34A') + lapKpi('Total Transaksi', String(doneCount + voidedCount), doneCount + ' selesai · ' + voidedCount + ' void', '#1D4ED8') + lapKpi('Total Refund', frS(tRefund), refundsForReport.length + ' refund diproses', '#DC2626') + '</div>';
       h += '<div><div class="lap-section-lbl">Ringkasan Penjualan</div><div class="lap-sum-table">';
-      h += lR('Gross Sales', fr(gSales), 0, 0, 0, ''); h += lR('Diskon', fr(tDisc), 0, 0, 1, ''); h += lR('Refund', fr(tRefund), 0, 0, 1, ''); h += lR('Net Sales', fr(netSales), 1, 1, 0, ''); h += lR(taxLabel, fr(tTax), 0, 0, 0, ''); h += lR(serviceLabel, fr(tSvc), 0, 0, 0, ''); h += lR('COGS', fr(totalCogs), 0, 0, 0, totalCogs > 0 ? '' : 'dim'); h += lR('Total Collected', fr(tColl), 1, 1, 0, 'or'); h += lR('Total Potongan Pembayaran', fr(totalPaymentDeductions), 0, 0, totalPaymentDeductions > 0, totalPaymentDeductions > 0 ? 'neg' : 'dim'); h += lR('Net Setelah Potongan', fr(netAfterPaymentDeductions), 1, 1, 0, 'or');
+      h += lR('Gross Sales', fr(gSales), 0, 0, 0, ''); h += lR('Diskon', fr(tDisc), 0, 0, 1, ''); h += lR('Refund', fr(tRefund), 0, 0, 1, ''); h += lR('Net Sales', fr(netSales), 1, 1, 0, ''); h += lR(taxLabel, fr(tTax), 0, 0, 0, ''); h += lR(serviceLabel, fr(tSvc), 0, 0, 0, ''); h += lR('COGS', fr(totalCogs), 0, 0, 0, totalCogs > 0 ? '' : 'dim'); h += lR('Total Collected', fr(tColl), 1, 1, 0, 'or');
       h += '</div></div>';
       h += '<div><div class="lap-section-lbl">Penjualan per Tipe Order</div><div class="lap-data-table"><div class="ldt-head ldt-3"><span>Sales Type</span><span>Count</span><span>Total Collected</span></div>';
       if (types.length) { types.forEach(function (t) { var c = TYC[t.type] || '#E4540C'; var l = POS_ORDER_TYPE_LABELS[t.type] || t.type; h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + l + '</div><div class="ldt-cell">' + t.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(t.total) + '</div></div>'; }); }
       else { h += '<div class="ldt-row ldt-3"><div class="ldt-cell dim" style="grid-column:1/-1;text-align:left;padding:16px 0">Belum ada transaksi hari ini</div></div>'; }
       h += '<div class="ldt-row ldt-3 total-row"><div class="ldt-cell b">Total</div><div class="ldt-cell b">' + tyT.toLocaleString('id-ID') + '</div><div class="ldt-cell or">' + fr(tColl) + '</div></div></div></div>';
       h += '<div><div class="lap-section-lbl">Penjualan per Metode Pembayaran</div><div class="lap-data-table"><div class="ldt-head ldt-3"><span>Metode</span><span>Transaksi</span><span>Total</span></div>';
-      if (pms.length) { pms.forEach(function (pm) { var c = PMC[pm.label] || '#E4540C'; h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + pm.label + '</div><div class="ldt-cell">' + pm.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(pm.total) + '</div></div>'; }); }
+      if (pms.length) { pms.forEach(function (pm) { var c = PMC[pm.label] || window.NashtyPayments.color(pm.label); h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + pm.label + '</div><div class="ldt-cell">' + pm.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(pm.total) + '</div></div>'; }); }
       else { h += '<div class="ldt-row ldt-3"><div class="ldt-cell dim" style="grid-column:1/-1;text-align:left;padding:16px 0">Belum ada data</div></div>'; }
       h += '<div class="ldt-row ldt-3 total-row"><div class="ldt-cell b">Total</div><div class="ldt-cell b">' + pmT.toLocaleString('id-ID') + '</div><div class="ldt-cell or">' + fr(tColl) + '</div></div></div></div>';
-      h += '<div><div class="lap-section-lbl">Potongan per Metode Pembayaran</div><div class="lap-data-table"><div class="ldt-head ldt-5"><span>Metode</span><span>Transaksi</span><span>Gross</span><span>Rumus</span><span>Net Diterima</span></div>';
-      if (paymentDeductions.length) { paymentDeductions.forEach(function (pm) { var c = PMC[pm.label] || '#E4540C'; h += '<div class="ldt-row ldt-5"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + pm.label + '</div><div class="ldt-cell">' + pm.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(pm.total) + '</div><div class="ldt-cell">' + pm.formula + ' = ' + fr(pm.totalDeduction) + '</div><div class="ldt-cell b">' + fr(pm.netReceived) + '</div></div>'; }); }
-      else { h += '<div class="ldt-row ldt-5"><div class="ldt-cell dim" style="grid-column:1/-1;text-align:left;padding:16px 0">Belum ada potongan pembayaran hari ini</div></div>'; }
-      h += '<div class="ldt-row ldt-5 total-row"><div class="ldt-cell b">Total</div><div class="ldt-cell b">' + pmT.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(tColl) + '</div><div class="ldt-cell neg">-' + fr(totalPaymentDeductions) + '</div><div class="ldt-cell or">' + fr(netAfterPaymentDeductions) + '</div></div></div></div>';
       h += '<div><div class="lap-section-lbl">Produk Terjual</div><div class="lap-data-table"><div class="ldt-head ldt-3"><span>Nama Menu</span><span>Qty Terjual</span><span>Revenue</span></div>';
       if (prods.length) { prods.forEach(function (p, i) { var bg = i === 0 ? '#F59E0B' : i === 1 ? '#9CA3AF' : i === 2 ? '#CD7C3F' : 'rgba(0,0,0,.1)'; var tc = i < 3 ? '#fff' : '#6B6560'; h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="rank-badge" style="background:' + bg + ';color:' + tc + '">' + (i + 1) + '</span>' + p.name + '</div><div class="ldt-cell">' + p.qty.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(p.rev) + '</div></div>'; }); }
       else { h += '<div class="ldt-row ldt-3"><div class="ldt-cell dim" style="grid-column:1/-1;text-align:left;padding:16px 0">Belum ada transaksi</div></div>'; }
@@ -330,8 +289,6 @@
       row(s.serviceLabel || posServiceLabel(), money(s.tSvc));
       row('COGS', money(s.totalCogs));
       row('Total Collected', money(s.tColl));
-      row('Total Potongan Pembayaran', money(s.totalPaymentDeductions));
-      row('Net Setelah Potongan', money(s.netAfterPaymentDeductions ?? s.tColl));
 
       section('Kontrol Transaksi');
       row('Transaksi Selesai', count(s.done));
@@ -355,24 +312,6 @@
       });
       else row('Belum ada data', money(0));
       row('TOTAL', money(s.tColl));
-
-      section('Potongan Pembayaran');
-      if ((s.paymentDeductions || []).length) {
-        (s.paymentDeductions || []).forEach((p, index) => {
-          const rule = POS_PAYMENT_DEDUCTION_RULES[paymentDeductionKey(p.label)] || {};
-          lines.push(...laporanThermalWrap((p.label || '-') + ' (' + count(p.count) + ' trx)'));
-          row('Gross', money(p.total));
-          if (Number(p.commissionAmount || 0) > 0) row('Komisi ' + rule.commissionRate + '%', '-' + money(p.commissionAmount));
-          if (Number(p.fixedFeeAmount || 0) > 0) row('Biaya tetap ' + count(p.count) + ' trx', '-' + money(p.fixedFeeAmount));
-          row('Total Potongan', '-' + money(p.totalDeduction));
-          row('Net Diterima', money(p.netReceived));
-          if (index < s.paymentDeductions.length - 1) lines.push('-'.repeat(THERMAL_REPORT_WIDTH));
-        });
-        row('TOTAL POTONGAN', '-' + money(s.totalPaymentDeductions));
-        row('TOTAL NET', money(s.netAfterPaymentDeductions ?? s.tColl));
-      } else {
-        row('Belum ada potongan pembayaran hari ini', money(0));
-      }
 
       section('Produk Terjual');
       if ((s.prods || []).length) (s.prods || []).forEach((p, i) => {
@@ -402,18 +341,18 @@
       if (key === 'shopee' || key === 'shopeefood' || key === 'shoppefood') return 'shopeefood';
       if (key === 'qris') return 'qris';
       if (key === 'transfer') return 'transfer';
-      if (key === 'bca') return 'bca';
-      if (key === 'debit' || key === 'debitbca' || key === 'debitnonbca') return 'debit';
+      if (key === 'bca' || key === 'debitbca') return 'bca';
+      if (key === 'debit' || key === 'debitnonbca') return 'debit';
+      const custom = window.NashtyPayments.find(label);
+      if (custom) return custom.code;
       return key;
     }
-    function laporanPaymentNet(key) {
+    function laporanPaymentTotal(key) {
       const s = lastLaporanSummary;
       if (!s) return 0;
-      return (s.pms || []).filter(p => laporanPaymentKey(p.label) === key).reduce((sum, row) => {
-        const deduction = calculatePaymentDeductions([row])[0];
-        return sum + (deduction ? deduction.netReceived : row.total);
-      }, 0);
+      return (s.pms || []).filter(p => laporanPaymentKey(p.label) === key).reduce((sum, row) => sum + row.total, 0);
     }
+    const LAPORAN_SHARE_KEYS = ['cash', 'grabfood', 'gofood', 'shopeefood', 'qris', 'transfer', 'bca', 'debit'];
     function laporanShareText() {
       const s = lastLaporanSummary;
       if (!s) return 'Laporan belum dimuat';
@@ -425,14 +364,17 @@
         '',
         'GROSS SALES : ' + money(s.gSales),
         'NET SALES : ' + money(s.netSales),
-        'Cash : ' + money(laporanPaymentNet('cash')),
-        'Grabfood : ' + money(laporanPaymentNet('grabfood')),
-        'Gopay/ Gofood : ' + money(laporanPaymentNet('gofood')),
-        'Shoppefood : ' + money(laporanPaymentNet('shopeefood')),
-        'Qris : ' + money(laporanPaymentNet('qris')),
-        'Transfer : ' + money(laporanPaymentNet('transfer')),
-        'BCA : ' + money(laporanPaymentNet('bca')),
-        'Debit  : ' + money(laporanPaymentNet('debit'))
+        'Cash : ' + money(laporanPaymentTotal('cash')),
+        'Grabfood : ' + money(laporanPaymentTotal('grabfood')),
+        'Gopay/ Gofood : ' + money(laporanPaymentTotal('gofood')),
+        'Shoppefood : ' + money(laporanPaymentTotal('shopeefood')),
+        'Qris : ' + money(laporanPaymentTotal('qris')),
+        'Transfer : ' + money(laporanPaymentTotal('transfer')),
+        'Debit BCA : ' + money(laporanPaymentTotal('bca')),
+        'Debit  : ' + money(laporanPaymentTotal('debit')),
+        ...(s.pms || [])
+          .filter(p => !LAPORAN_SHARE_KEYS.includes(laporanPaymentKey(p.label)))
+          .map(p => p.label + ' : ' + money(p.total))
       ].join('\n');
     }
     async function printLaporan() {
@@ -452,16 +394,14 @@
         + '</style></head><body><div class="sheet"><div class="head"><div><div class="brand">NASHTY</div><div class="title">Laporan POS Harian</div></div><div class="meta"><div><b>Periode</b>: ' + esc(s.ds) + '</div><div><b>Dibuat</b>: ' + esc(s.generatedAt) + '</div><div><b>Status</b>: ' + esc(s.done) + ' selesai / ' + esc(s.voided) + ' void</div></div></div>'
         + '<div class="kpis"><div class="kpi" style="--c:#e4540c"><span>Gross Sales</span><b>' + money(s.gSales) + '</b></div><div class="kpi" style="--c:#16a34a"><span>Net Sales</span><b>' + money(s.netSales) + '</b></div><div class="kpi" style="--c:#1d4ed8"><span>Total Collected</span><b>' + money(s.tColl) + '</b></div><div class="kpi" style="--c:#dc2626"><span>Total Refund</span><b>' + money(s.tRefund) + '</b></div></div>'
         + '<div class="grid"><div class="section"><h2>Ringkasan Penjualan</h2><table><tbody>'
-        + row('Gross Sales', money(s.gSales)) + row('Diskon', money(s.tDisc), 'negative') + row('Refund', money(s.tRefund), 'negative') + row('Net Sales', money(s.netSales), 'total') + row(s.taxLabel || posTaxLabel(), money(s.tTax)) + row(s.serviceLabel || posServiceLabel(), money(s.tSvc)) + row('COGS', money(s.totalCogs)) + row('Total Collected', money(s.tColl), 'total accent') + row('Total Potongan Pembayaran', money(s.totalPaymentDeductions || 0), 'negative') + row('Net Setelah Potongan', money(s.netAfterPaymentDeductions ?? s.tColl), 'total accent')
+        + row('Gross Sales', money(s.gSales)) + row('Diskon', money(s.tDisc), 'negative') + row('Refund', money(s.tRefund), 'negative') + row('Net Sales', money(s.netSales), 'total') + row(s.taxLabel || posTaxLabel(), money(s.tTax)) + row(s.serviceLabel || posServiceLabel(), money(s.tSvc)) + row('COGS', money(s.totalCogs)) + row('Total Collected', money(s.tColl), 'total accent')
         + '</tbody></table></div><div class="section"><h2>Kontrol Transaksi</h2><table><tbody>'
         + row('Transaksi Selesai', esc(s.done.toLocaleString('id-ID'))) + row('Void / Cancelled', esc(s.voided.toLocaleString('id-ID'))) + row('Refund Diproses', esc(s.refundCount.toLocaleString('id-ID'))) + row('Item Terjual', esc(s.tItems.toLocaleString('id-ID'))) + row('Revenue Produk', money(s.tPRev), 'total accent')
         + '</tbody></table></div><div class="section"><h2>Metode Pembayaran</h2><table><thead><tr><th>Metode</th><th>Transaksi</th><th>Total</th></tr></thead><tbody>'
         + tableRows(s.pms, 'Belum ada data', p => '<tr><td>' + esc(p.label || '-') + '</td><td>' + esc((p.count || 0).toLocaleString('id-ID')) + '</td><td>' + money(p.total) + '</td></tr>')
         + '<tr class="total accent"><td>Total</td><td>' + esc(s.pms.reduce((n, p) => n + (p.count || 0), 0).toLocaleString('id-ID')) + '</td><td>' + money(s.tColl) + '</td></tr></tbody></table></div><div class="section"><h2>Tipe Order</h2><table><thead><tr><th>Tipe</th><th>Transaksi</th><th>Total</th></tr></thead><tbody>'
         + tableRows(s.types, 'Belum ada transaksi', t => '<tr><td>' + esc(t.type || '-') + '</td><td>' + esc((t.count || 0).toLocaleString('id-ID')) + '</td><td>' + money(t.total) + '</td></tr>')
-        + '<tr class="total accent"><td>Total</td><td>' + esc(s.types.reduce((n, t) => n + (t.count || 0), 0).toLocaleString('id-ID')) + '</td><td>' + money(s.tColl) + '</td></tr></tbody></table></div><div class="section full"><h2>Potongan Pembayaran</h2><table><thead><tr><th>Metode</th><th>Transaksi</th><th>Gross</th><th>Rumus</th><th>Net Diterima</th></tr></thead><tbody>'
-        + ((s.paymentDeductions || []).length ? s.paymentDeductions.map(p => '<tr><td>' + esc(p.label || '-') + '</td><td>' + esc((p.count || 0).toLocaleString('id-ID')) + '</td><td>' + money(p.total) + '</td><td>' + esc(p.formula) + ' = ' + money(p.totalDeduction) + '</td><td>' + money(p.netReceived) + '</td></tr>').join('') : '<tr><td colspan="5" class="empty">Belum ada potongan pembayaran hari ini</td></tr>')
-        + '<tr class="total accent"><td>Total</td><td>' + esc(s.pms.reduce((n, p) => n + (p.count || 0), 0).toLocaleString('id-ID')) + '</td><td>' + money(s.tColl) + '</td><td class="negative">-' + money(s.totalPaymentDeductions || 0) + '</td><td>' + money(s.netAfterPaymentDeductions ?? s.tColl) + '</td></tr></tbody></table></div><div class="section full"><h2>Produk Terjual</h2><table><thead><tr><th>Menu</th><th>Qty</th><th>Revenue</th></tr></thead><tbody>'
+        + '<tr class="total accent"><td>Total</td><td>' + esc(s.types.reduce((n, t) => n + (t.count || 0), 0).toLocaleString('id-ID')) + '</td><td>' + money(s.tColl) + '</td></tr></tbody></table></div><div class="section full"><h2>Produk Terjual</h2><table><thead><tr><th>Menu</th><th>Qty</th><th>Revenue</th></tr></thead><tbody>'
         + tableRows(s.prods, 'Belum ada transaksi', p => '<tr><td>' + esc(p.name) + '</td><td>' + esc((p.qty || 0).toLocaleString('id-ID')) + '</td><td>' + money(p.rev) + '</td></tr>')
         + '<tr class="total accent"><td>Total Semua Menu</td><td>' + esc(s.tItems.toLocaleString('id-ID')) + '</td><td>' + money(s.tPRev) + '</td></tr></tbody></table></div><div class="section full"><h2>Refund</h2><table><thead><tr><th>Invoice</th><th>Alasan</th><th>Nominal</th></tr></thead><tbody>'
         + tableRows(s.refunds, 'Belum ada refund hari ini', r => '<tr><td>' + esc(r.no || '-') + '</td><td>' + esc(r.reason || '-') + '</td><td>' + money(r.amt) + '</td></tr>')

@@ -101,126 +101,111 @@ PAGES['pos-void-pin'] = async () => {
 
 // POS PAYMENT METHODS 
 PAGES['pos-payment'] = async () => {
-  let settings = { paymentMethods: {}, paymentMethodsFromDB: [] };
-  
-  // Default payment methods configuration
-  const defaultMethods = [
-    ['Tunai','Uang fisik â€” konfirmasi kembalian otomatis','#22C55E',true],
-    ['Transfer','Transfer bank manual â€” tanpa numpad','#06B6D4',true],
-    ['QRIS','QR code terpadu','#3B82F6',true],
-    ['BCA','Virtual Account BCA','#1E40AF',true],
-    ['Debit','Kartu debit EDC','#A855F7',true],
-    ['GoFood','Order dari GoFood â€” numpad terkunci','#E3175B',true],
-    ['GrabFood','Order dari GrabFood â€” numpad terkunci','#00B14F',true],
-    ['ShopeeFood','Order dari ShopeeFood â€” numpad terkunci','#EE4D2D',true]
-  ];
-  const canonicalPaymentName = (name) => ({
-    tunai: 'Tunai',
-    cash: 'Tunai',
-    transfer: 'Transfer',
-    qris: 'QRIS',
-    bca: 'BCA',
-    debit: 'Debit',
-    gofood: 'GoFood',
-    grabfood: 'GrabFood',
-    shopee: 'ShopeeFood',
-    shopeefood: 'ShopeeFood'
-  }[String(name || '').trim().toLowerCase()] || name);
-  
-  // Load existing payment methods from database
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let methods;
   try {
-    const res = await API.settings.get();
-    if (res.success) {
-      // Load payment methods from database (correct source)
-      if (res.paymentMethods && Array.isArray(res.paymentMethods)) {
-        settings.paymentMethodsFromDB = res.paymentMethods.map(pm => ({ ...pm, name: canonicalPaymentName(pm.name) }));
-        // Convert array to object for display
-        settings.paymentMethodsFromDB.forEach(pm => {
-          settings.paymentMethods[pm.name] = (pm.status === 'active');
-        });
-      }
-      
-      // If no payment methods in database, initialize with defaults
-      if (settings.paymentMethodsFromDB.length === 0) {
-        defaultMethods.forEach(([name, , , defaultEnabled]) => {
-          settings.paymentMethods[name] = defaultEnabled;
-        });
-      }
-    }
+    methods = window.NashtyPayments.catalog(await API.settings.getPaymentMethods());
   } catch (e) {
-    // On error, use defaults
-    defaultMethods.forEach(([name, , , defaultEnabled]) => {
-      settings.paymentMethods[name] = defaultEnabled;
-    });
+    console.error('Failed to load payment methods:', e);
+    // Saving over a list we could not read would drop custom methods, so do not offer editing.
+    return `<div class="ph"><div class="ph-title">Metode Pembayaran</div><div class="ph-sub">Gagal memuat metode pembayaran. Muat ulang halaman untuk mencoba lagi.</div></div>`;
   }
+  const refresh = () => nav('pos-payment', document.querySelector('.sb-item[onclick*="pos-payment"]'));
+  const save = async next => {
+    const settings = window.NashtyPayments.toSettings(next);
+    await API.settings.update({ paymentMethods: settings });
+    methods = window.NashtyPayments.remember(settings);
+  };
 
-  // Helper function to map payment method name to type
-  function mapPaymentType(name) {
-    const typeMap = {
-      'Tunai': 'cash',
-      'Transfer': 'transfer',
-      'QRIS': 'qris',
-      'BCA': 'transfer',
-      'Debit': 'card',
-      'GoFood': 'other',
-      'GrabFood': 'other',
-      'ShopeeFood': 'other'
-    };
-    return typeMap[name] || 'other';
-  }
-
-  window.togglePayment = async (name, checked) => {
-    settings.paymentMethods[name] = checked;
-    
-    // Convert payment methods object to array format backend expects
-    const paymentMethodsArray = defaultMethods.map(([methodName, description, color, defaultEnabled]) => {
-      const isEnabled = settings.paymentMethods[methodName] !== undefined 
-        ? settings.paymentMethods[methodName] 
-        : defaultEnabled;
-      
-      // Find existing payment method ID if any
-      const existing = settings.paymentMethodsFromDB.find(pm => pm.name === methodName);
-      
-      return {
-        id: existing?.id || null,  // null for new methods
-        name: methodName,
-        type: mapPaymentType(methodName),
-        icon: color,  // Store color as icon
-        status: isEnabled ? 'active' : 'inactive',
-        display_order: defaultMethods.findIndex(([n]) => n === methodName)
-      };
-    });
-    
+  window.togglePayment = async (code, input) => {
+    const target = methods.find(pm => pm.code === code);
+    if (!target) return;
+    const checked = input.checked;
+    input.disabled = true;
     try {
-      await API.settings.update({ paymentMethods: paymentMethodsArray });
-      toast(name + ' ' + (checked ? 'diaktifkan' : 'dinonaktifkan'), 'ok');
+      await save(methods.map(pm => pm.code === code ? { ...pm, status: checked ? 'active' : 'inactive' } : pm));
+      toast(esc(target.name) + ' ' + (checked ? 'diaktifkan' : 'dinonaktifkan'), 'ok');
     } catch (e) {
-      toast('Gagal menyimpan', 'err');
+      console.error(e);
+      input.checked = !checked;
+      toast('Gagal menyimpan: ' + esc(e.message), 'err');
+    } finally {
+      input.disabled = false;
+    }
+  };
+
+  window.openPaymentModal = (code = null) => {
+    const method = code ? methods.find(pm => pm.code === code && !pm.builtin) : null;
+    if (code && !method) return;
+    document.getElementById('mod-payment')?.remove();
+    document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal-overlay" id="mod-payment" onclick="if(event.target===this)this.remove()">
+    <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-h"><div class="modal-t">${method ? 'Edit' : 'Tambah'} Metode Pembayaran</div><div class="modal-x" onclick="document.getElementById('mod-payment').remove()">✕</div></div>
+    <div class="modal-b">
+    <div class="fld"><label>Nama Metode *</label><input id="payment-name-inp" maxlength="40" value="${esc(method?.name)}" placeholder="contoh: Kredit Mandiri"></div>
+    <div class="fld"><label>Keterangan</label><input id="payment-desc-inp" maxlength="120" value="${esc(method?.description)}" placeholder="Opsional"></div>
+    <div class="fld"><label>Warna</label><input id="payment-color-inp" type="color" value="${esc(method?.color || '#64748B')}" style="height:42px;padding:4px"></div>
+    </div>
+    <div class="modal-foot">
+    <button class="btn" onclick="document.getElementById('mod-payment').remove()">Batal</button>
+    <button class="btn btn-primary" id="payment-save-btn" onclick="savePaymentMethod(${method ? `'${method.code}'` : 'null'})">Simpan</button>
+    </div>
+    </div>
+    </div>`);
+    document.getElementById('payment-name-inp').focus();
+  };
+
+  window.savePaymentMethod = async code => {
+    const button = document.getElementById('payment-save-btn');
+    const values = {
+      name: document.getElementById('payment-name-inp').value,
+      description: document.getElementById('payment-desc-inp').value.trim(),
+      color: document.getElementById('payment-color-inp').value,
+    };
+    button.disabled = true;
+    try {
+      // The code stays the same on edit so past transactions keep their method.
+      const next = code
+        ? methods.map(pm => pm.code === code ? { ...pm, ...values, name: window.NashtyPayments.validName(methods, values.name, code) } : pm)
+        : [...methods, window.NashtyPayments.createCustom(methods, values)];
+      await save(next);
+      document.getElementById('mod-payment')?.remove();
+      toast('Metode pembayaran disimpan', 'ok');
+      await refresh();
+    } catch (e) {
+      button.disabled = false;
+      toast(esc(e.message), 'err');
     }
   };
 
   return `
-<div class="ph"><div class="ph-title">Metode Pembayaran</div><div class="ph-sub">Aktifkan atau nonaktifkan metode yang tersedia di POS</div></div>
+<div class="ph">
+ <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+ <div><div class="ph-title">Metode Pembayaran</div><div class="ph-sub">Tambah, ubah, aktifkan, atau nonaktifkan metode yang tersedia di POS</div></div>
+ <button class="btn btn-primary" onclick="openPaymentModal()">${ico('plus')} Tambah Metode</button>
+ </div>
+</div>
 <div class="card">
  <div class="card-h"><div class="card-t">Metode Aktif di POS</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:10px">
- ${defaultMethods.map(([n,d,c,def])=>{
-   const on = settings.paymentMethods[n] !== undefined ? settings.paymentMethods[n] : def;
-   return `
- <div class="toggle-row">
+ ${methods.map(pm => `
+ <div class="toggle-row" data-payment-code="${pm.code}">
  <div style="display:flex;align-items:center;gap:10px">
- <div style="width:36px;height:36px;border-radius:9px;background:${c}18;display:flex;align-items:center;justify-content:center">
- <span style="width:10px;height:10px;border-radius:50%;background:${c};display:block"></span>
+ <div style="width:36px;height:36px;border-radius:9px;background:${pm.color}18;display:flex;align-items:center;justify-content:center">
+ <span style="width:10px;height:10px;border-radius:50%;background:${pm.color};display:block"></span>
  </div>
- <div class="toggle-info"><div class="tl">${n}</div><div class="ts">${d}</div></div>
+ <div class="toggle-info"><div class="tl">${esc(pm.name)}</div><div class="ts">${esc(pm.description)}</div></div>
  </div>
+ <div style="display:flex;align-items:center;gap:10px">
+ ${pm.builtin ? '' : `<button class="btn btn-sm" onclick="openPaymentModal('${pm.code}')">${ico('edit')} Edit</button>`}
  <label class="toggle">
- <input type="checkbox" ${on?'checked':''} onchange="togglePayment('${n}', this.checked)">
+ <input type="checkbox" ${pm.status === 'active' ? 'checked' : ''} onchange="togglePayment('${pm.code}', this)">
  <div class="toggle-track"></div>
  <div class="toggle-thumb"></div>
  </label>
- </div>`;
- }).join('')}
+ </div>
+ </div>`).join('')}
  </div>
 </div>`;
 };

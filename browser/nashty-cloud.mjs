@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const config = window.NashtyConfig?.values ?? {};
 const enabled = Boolean(config.supabaseUrl && config.supabasePublishableKey);
+const edgeFunctionProxyBaseUrl = typeof config.edgeFunctionProxyBaseUrl === 'string' ? config.edgeFunctionProxyBaseUrl.replace(/\/$/, '') : '';
 const client = enabled ? createClient(config.supabaseUrl, config.supabasePublishableKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 }) : null;
@@ -108,6 +109,29 @@ async function invoke(name, body, idempotencyKey) {
   const token = staffToken();
   if (token) headers['x-staff-session'] = token;
   if (idempotencyKey) headers['x-idempotency-key'] = idempotencyKey;
+  if (edgeFunctionProxyBaseUrl) {
+    const { data: auth, error: authError } = await requireClient().auth.getSession();
+    if (authError || !auth.session?.access_token) throw new Error('Terminal authentication is required');
+    const response = await fetch(`${edgeFunctionProxyBaseUrl}/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        authorization: `Bearer ${auth.session.access_token}`,
+        apikey: config.supabasePublishableKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const cause = new Error(payload?.error?.message || payload?.message || 'Edge Function request failed');
+      cause.name = 'FunctionsError';
+      cause.status = response.status;
+      if (cause.status === 401 || cause.status === 403) clearStaffSession();
+      throw cause;
+    }
+    return payload?.data ?? payload;
+  }
   const { data, error } = await requireClient().functions.invoke(name, { body, headers });
   if (error) {
     let message = error.message || 'Edge Function request failed';

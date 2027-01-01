@@ -21,7 +21,7 @@ const ADMIN_ACTIONS = new Set([
   'cost.listMenus', 'cost.saveMenu', 'cost.deleteMenu', 'cost.listPriceHistory',
   'cost.getSettings', 'cost.saveSettings', 'cost.listCategories', 'cost.saveCategory', 'cost.deleteCategory',
   'backoffice.listUsers',
-  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory',
+  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory', 'backoffice.reorderCategories',
   'backoffice.saveProduct', 'backoffice.deleteProduct', 'backoffice.duplicateProduct',
   'backoffice.saveModifierGroup', 'backoffice.deleteModifierGroup', 'backoffice.saveModifierOption',
   'backoffice.deleteModifierOption', 'backoffice.assignProductModifier', 'backoffice.unassignProductModifier',
@@ -34,7 +34,7 @@ const MUTATION_ACTIONS = new Set([
   'cost.saveIngredient', 'cost.deleteIngredient', 'cost.adjustStock', 'cost.updateIngredientPrice',
   'cost.saveRecipe', 'cost.promoteRecipe', 'cost.deleteRecipe',
   'cost.saveMenu', 'cost.deleteMenu', 'cost.saveSettings', 'cost.saveCategory', 'cost.deleteCategory',
-  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory',
+  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory', 'backoffice.reorderCategories',
   'backoffice.saveProduct', 'backoffice.deleteProduct', 'backoffice.duplicateProduct',
   'backoffice.saveModifierGroup', 'backoffice.deleteModifierGroup', 'backoffice.saveModifierOption',
   'backoffice.deleteModifierOption', 'backoffice.assignProductModifier', 'backoffice.unassignProductModifier',
@@ -67,6 +67,7 @@ export function createModuleDataHandler(deps: { auth: AuthVerifier; service: Rpc
     const rpcName = action === 'backoffice.listActivityLogs'
       ? 'backoffice_activity_logs'
       : action === 'backoffice.listUsers' ? 'backoffice_team_users'
+      : action === 'backoffice.reorderCategories' ? 'backoffice_reorder_categories'
       : action.startsWith('cost.') ? 'cost_command'
       : action.startsWith('backoffice.') ? 'backoffice_command' : 'crm_cost_command';
     const { data, error } = await deps.service.rpc(rpcName, {

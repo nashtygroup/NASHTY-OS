@@ -7,7 +7,7 @@ const source = await readFile(new URL('../shared/module-runtime.js', import.meta
 test('CRM and Cost module actions clear stale staff sessions and retry after verification', () => {
   assert.match(source, /error\.status === 401 \|\| error\.status === 403/);
   assert.match(source, /NashtyCloud\.clearStaffSession\?\.\(\)/);
-  assert.match(source, /await requireStaff\(\{ roles: name\.startsWith\('cost\.'\) \? \['manager', 'owner'\] : undefined \}\)/);
+  assert.match(source, /await requireStaff\(\{ roles \}\)/);
 });
 
 test('module staff gate does not auto-redirect CRM or Cost away from deep links', () => {
