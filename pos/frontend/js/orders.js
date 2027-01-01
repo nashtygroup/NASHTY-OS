@@ -373,6 +373,9 @@
         });
         if (!isOpenBill) lastPaidTxn = HISTORY[0];
 
+        // Keep the shift totals in the header current for every payment method
+        if (!isOffline && typeof updatePettyCashDisplay === 'function') updatePettyCashDisplay();
+
         // Deduct petty cash if payment is cash and there's change
         if (pmSel === 'cash' && chg > 0 && API.session && API.session.shiftId && !isOffline) {
           try {

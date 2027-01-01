@@ -168,6 +168,11 @@
           return;
         }
 
+        // The launcher always sends this about a second after opening a module. When the module
+        // already started with the same login, reloading would throw away what staff just typed.
+        const current = getAuthData();
+        if (hasValidAuth() && current.token === token && current.outlet?.id === outlet.id) return;
+
         console.log('[NASHTY AUTH] Received authentication data from launcher');
         
         // Store auth data
