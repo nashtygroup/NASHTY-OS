@@ -198,6 +198,22 @@ function localDateKey(date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
+// Business days follow WIB, whatever time zone the database or browser uses.
+const wibDay = (value = Date.now()) => new Date(new Date(value).getTime() + 7 * 3600000).toISOString().slice(0, 10);
+const wibDayStart = (day) => new Date(`${day}T00:00:00.000+07:00`).toISOString();
+const wibDayEnd = (day) => new Date(`${day}T23:59:59.999+07:00`).toISOString();
+
+// The API returns at most 1,000 rows per request, so longer results are read page by page.
+async function allRows(buildQuery) {
+  const rows = [];
+  for (;;) {
+    const { data, error } = await buildQuery().order('created_at').order('id').range(rows.length, rows.length + 999);
+    if (error) throw error;
+    rows.push(...(data || []));
+    if ((data || []).length < 1000) return rows;
+  }
+}
+
 function dashboardChartDays(range) {
   return range === 'today' ? 2 : range === 'all' ? 30 : range === '30d' ? 30 : 7;
 }
@@ -227,8 +243,8 @@ function dashboardChartRange(url) {
   const dates = dashboardChartDates(url.searchParams.get('range'), url.searchParams.get('dateTo'), url.searchParams.get('dateFrom'));
   return {
     dates,
-    from: `${dates[0]}T00:00:00.000Z`,
-    to: `${dates[dates.length - 1]}T23:59:59.999Z`
+    from: wibDayStart(dates[0]),
+    to: wibDayEnd(dates[dates.length - 1])
   };
 }
 
@@ -327,13 +343,14 @@ async function normalizeCloudOrders(orders) {
 }
 
 async function cloudDashboard(url) {
-  let query = CLOUD.client.from('orders').select('id,total,subtotal,discount,order_type,order_status,created_at,order_items(product_id,product_name,quantity,unit_price,unit_cost)');
   const range = cloudDateRange(url);
-  if (range?.from) query = query.gte('created_at', range.from);
-  if (range?.to) query = query.lte('created_at', range.to);
-  if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
-  const { data, error } = await query;
-  if (error) throw error;
+  const data = await allRows(() => {
+    let query = CLOUD.client.from('orders').select('id,total,subtotal,discount,order_type,order_status,created_at,order_items(product_id,product_name,quantity,unit_price,unit_cost)');
+    if (range?.from) query = query.gte('created_at', range.from);
+    if (range?.to) query = query.lte('created_at', range.to);
+    if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
+    return query;
+  });
   const orders = (data || []).filter((order) => !['voided', 'cancelled'].includes(order.order_status));
   const productIds = [...new Set(orders.flatMap((order) => (order.order_items || []).map((item) => item.product_id).filter(Boolean)))];
   const costByProduct = await cloudProductCostMap(productIds);
@@ -376,15 +393,15 @@ async function cloudDashboard(url) {
 
 async function cloudWeeklyChart(url) {
   const chartRange = dashboardChartRange(url);
-  let query = CLOUD.client.from('orders').select('total,order_status,created_at');
-  query = query.gte('created_at', chartRange.from).lte('created_at', chartRange.to);
-  if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
-  const { data, error } = await query;
-  if (error) throw error;
+  const data = await allRows(() => {
+    const query = CLOUD.client.from('orders').select('total,order_status,created_at').gte('created_at', chartRange.from).lte('created_at', chartRange.to);
+    return API.session.outletId ? query.eq('outlet_id', API.session.outletId) : query;
+  });
   const revenueByDay = new Map();
   for (const order of data || []) {
     if (['voided', 'cancelled'].includes(order.order_status)) continue;
-    revenueByDay.set(order.created_at.slice(0, 10), (revenueByDay.get(order.created_at.slice(0, 10)) || 0) + numberOrZero(order.total));
+    const day = wibDay(order.created_at);
+    revenueByDay.set(day, (revenueByDay.get(day) || 0) + numberOrZero(order.total));
   }
   return {
     success: true,
@@ -461,16 +478,16 @@ async function cloudCustomerAnalytics(url) {
   const range = cloudDateRange(url);
   const chartRange = dashboardChartRange(url);
   const rangeName = url.searchParams.get('range');
-  let query = CLOUD.client.from('orders')
-    .select('id,total,guest_count,order_type,order_status,payment_status,created_at,customer_phone')
-    .is('deleted_at', null);
-  if (rangeName !== 'all') query = query.gte('created_at', chartRange.from);
-  if (rangeName !== 'all') query = query.lte('created_at', chartRange.to);
-  if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
-  if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
-  const { data, error } = await query;
-  if (error) throw error;
-  const orders = (data || []).filter(isRevenueOrder);
+  const data = await allRows(() => {
+    let query = CLOUD.client.from('orders')
+      .select('id,total,guest_count,order_type,order_status,payment_status,created_at,customer_phone')
+      .is('deleted_at', null);
+    if (rangeName !== 'all') query = query.gte('created_at', chartRange.from).lte('created_at', chartRange.to);
+    if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
+    if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
+    return query;
+  });
+  const orders = data.filter(isRevenueOrder);
   const daily = new Map();
   const byOrderType = new Map();
   let totalCustomers = 0;
@@ -480,7 +497,7 @@ async function cloudCustomerAnalytics(url) {
     const inSummaryRange = (!range?.from || order.created_at >= range.from) && (!range?.to || order.created_at <= range.to);
     const customers = numberOrZero(order.guest_count);
     const revenue = numberOrZero(order.total);
-    const date = (order.created_at || '').slice(0, 10);
+    const date = wibDay(order.created_at);
     const type = order.order_type || 'lainnya';
     if (inSummaryRange) {
       totalCustomers += customers;
@@ -645,21 +662,21 @@ function cloudDateRange(url) {
   const from = url.searchParams.get('dateFrom');
   const to = url.searchParams.get('dateTo') || from;
   if (!from && !to) return null;
-  return { from: `${from}T00:00:00.000Z`, to: `${to}T23:59:59.999Z` };
+  return { from: wibDayStart(from || to), to: wibDayEnd(to) };
 }
 
 async function cloudReportOrders(url) {
   const range = cloudDateRange(url);
-  let query = CLOUD.client.from('orders')
-    .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,kds_auto_completed,payments(method,amount,change_amount),order_items(product_id,product_name,quantity,unit_price,unit_cost,subtotal,created_at,updated_at,kitchen_status,kds_auto_completed)')
-    .is('deleted_at', null);
-  if (range?.from) query = query.gte('created_at', range.from);
-  if (range?.to) query = query.lte('created_at', range.to);
-  if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
-  if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data || [];
+  return allRows(() => {
+    let query = CLOUD.client.from('orders')
+      .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,kds_auto_completed,payments(method,amount,change_amount),order_items(product_id,product_name,quantity,unit_price,unit_cost,subtotal,created_at,updated_at,kitchen_status,kds_auto_completed)')
+      .is('deleted_at', null);
+    if (range?.from) query = query.gte('created_at', range.from);
+    if (range?.to) query = query.lte('created_at', range.to);
+    if (API.session.tenantId) query = query.eq('tenant_id', API.session.tenantId);
+    if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
+    return query;
+  });
 }
 
 function isRevenueOrder(order) {
@@ -667,10 +684,14 @@ function isRevenueOrder(order) {
 }
 
 async function cloudRefundTotal(orderIds = []) {
-  if (!orderIds.length) return 0;
-  const { data, error } = await CLOUD.client.from('payments').select('amount').in('order_id', orderIds).lt('amount', 0);
-  if (error) throw error;
-  return Math.abs((data || []).reduce((sum, payment) => sum + numberOrZero(payment.amount), 0));
+  let total = 0;
+  // In groups, because a request cannot carry hundreds of order ids.
+  for (let start = 0; start < orderIds.length; start += 100) {
+    const { data, error } = await CLOUD.client.from('refunds').select('amount').eq('kind', 'refund').in('order_id', orderIds.slice(start, start + 100));
+    if (error) throw error;
+    total += (data || []).reduce((sum, refund) => sum + numberOrZero(refund.amount), 0);
+  }
+  return total;
 }
 
 async function cloudReportSales(url) {
@@ -783,9 +804,8 @@ async function cloudOutlets(method, url, options = {}) {
   if (method === 'GET') {
     const { data, error } = await CLOUD.client.from('outlets').select('*,staff_profiles(id)').eq('tenant_id', API.session.tenantId).is('deleted_at', null).order('name');
     if (error) throw error;
-    const today = new Date().toISOString().slice(0, 10);
-    const { data: orders, error: ordersError } = await CLOUD.client.from('orders').select('outlet_id,total,order_status').eq('tenant_id', API.session.tenantId).gte('created_at', `${today}T00:00:00.000Z`).lte('created_at', `${today}T23:59:59.999Z`).is('deleted_at', null);
-    if (ordersError) throw ordersError;
+    const today = wibDay();
+    const orders = await allRows(() => CLOUD.client.from('orders').select('outlet_id,total,order_status').eq('tenant_id', API.session.tenantId).gte('created_at', wibDayStart(today)).lte('created_at', wibDayEnd(today)).is('deleted_at', null));
     const stats = new Map();
     for (const order of orders || []) {
       if (['voided', 'cancelled'].includes(order.order_status)) continue;
@@ -843,7 +863,7 @@ async function cloudProductionTimeCategories() {
   ]);
   if (categoriesResult.error) throw categoriesResult.error;
   if (productsResult.error) throw productsResult.error;
-  const today = new URLSearchParams({ dateFrom: new Date().toISOString().slice(0, 10), dateTo: new Date().toISOString().slice(0, 10) });
+  const today = new URLSearchParams({ dateFrom: wibDay(), dateTo: wibDay() });
   const orders = (await cloudReportOrders(new URL(`https://nashty.local/kds?${today}`))).filter((order) => !['voided', 'cancelled'].includes(order.order_status));
   const items = (await cloudKdsItems(orders, productsResult.data || [])).filter((item) => !item.kds_auto_completed);
   return { success: true, data: (categoriesResult.data || []).map((category) => {
