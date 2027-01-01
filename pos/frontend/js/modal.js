@@ -97,12 +97,11 @@
       el.style.background = isSel ? 'var(--gnL)' : 'var(--sf2)';
       const cb = el.querySelector('.ao-check');
       if (cb) { cb.style.background = isSel ? 'var(--gn)' : 'var(--sf3)'; cb.style.borderColor = isSel ? 'var(--gn)' : 'var(--brd2)'; }
-      const menuId = parseInt(el.id.split('-')[1]);
-      updateOptsTotal(menuId);
+      updateOptsTotal(el.id.slice(3, el.id.lastIndexOf('-')));
     }
 
     function updateOptsTotal(menuId) {
-      const m = MENU.find(x => x.id === menuId); if (!m) return;
+      const m = MENU.find(x => String(x.id) === String(menuId)); if (!m) return;
       let addonTotal = 0;
       document.querySelectorAll('#mo-opts .ao-sel').forEach(el => {
         addonTotal += parseInt(el.getAttribute('data-price') || '0');
@@ -136,7 +135,7 @@
       const selectedAddons = [];
       let addonPrice = 0;
       document.querySelectorAll('#mo-opts .ao-sel').forEach(el => {
-        const idx = parseInt(el.id.split('-')[2]);
+        const idx = parseInt(el.id.slice(el.id.lastIndexOf('-') + 1));
         if (m.addons && m.addons[idx]) {
           selectedAddons.push(m.addons[idx]);
           addonPrice += m.addons[idx].p;

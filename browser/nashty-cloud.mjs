@@ -127,6 +127,7 @@ async function invoke(name, body, idempotencyKey) {
       const cause = new Error(payload?.error?.message || payload?.message || 'Edge Function request failed');
       cause.name = 'FunctionsError';
       cause.status = response.status;
+      cause.code = payload?.error?.code;
       if (cause.status === 401 || cause.status === 403) clearStaffSession();
       throw cause;
     }
@@ -135,13 +136,16 @@ async function invoke(name, body, idempotencyKey) {
   const { data, error } = await requireClient().functions.invoke(name, { body, headers });
   if (error) {
     let message = error.message || 'Edge Function request failed';
+    let code;
     try {
       const details = await error.context?.clone?.().json?.();
       message = details?.error?.message || details?.message || message;
+      code = details?.error?.code;
     } catch (_) {}
     const cause = new Error(message);
     cause.name = error.name || 'FunctionsError';
     cause.status = error.context?.status;
+    cause.code = code;
     if (cause.status === 401 || cause.status === 403) clearStaffSession();
     throw cause;
   }

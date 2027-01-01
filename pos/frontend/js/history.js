@@ -91,7 +91,7 @@
       return labels[h.type] || h.table || 'Take Away';
     }
     function isOpenBillTxn(h) {
-      return h && (h.status === 'open_bill' || h.paymentStatus === 'pending' || h.payment_status === 'pending' || String(h.method || '').toLowerCase() === 'open bill');
+      return h && h.status !== 'voided' && h.status !== 'cancelled' && (h.status === 'open_bill' || h.paymentStatus === 'pending' || h.payment_status === 'pending' || String(h.method || '').toLowerCase() === 'open bill');
     }
     function openBillsFirst(a, b) {
       const ao = isOpenBillTxn(a) ? 1 : 0;

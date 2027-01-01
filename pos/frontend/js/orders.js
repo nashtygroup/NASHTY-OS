@@ -18,7 +18,10 @@
         })
         .filter(Boolean);
     }
+    // The request key of the sale on screen. Retrying the same sale reuses it, so it is stored once.
+    let checkoutAttempt = null;
     async function showPayModal() {
+      if (window.SHIFT_TAKEOVER) return toast('Tutup shift ' + window.SHIFT_TAKEOVER + ' dulu, lalu mulai shift baru untuk berjualan.', 'err');
       if (document.getElementById('pay-ov')) return;
       if (window.NashtyCloud?.enabled && !window.POS_SETTINGS_READY) {
         const synced = typeof loadPosSettings === 'function' ? await loadPosSettings() : false;
@@ -264,6 +267,7 @@
       var orderNote = [isDineOrder ? 'Jumlah tamu: ' + guestCount : '', (!isDeliveryOrder && paymentNote) ? paymentNote : ''].filter(Boolean).join(' | ') || null;
 
       const orderData = {
+        shiftId: API.session.shiftId || null,
         orderType: effectiveOrderType,
         tableNumber: String(document.getElementById('tbl-no')?.value || '').trim() || (isDineOrder ? '' : 'TAKE'),
         memberId: curMemberId || null,
@@ -333,7 +337,12 @@
         })
       };
 
+      const fingerprint = JSON.stringify(orderData);
+      if (checkoutAttempt?.fingerprint !== fingerprint) checkoutAttempt = { fingerprint, key: crypto.randomUUID() };
+      const requestKey = checkoutAttempt.key;
+
       async function handleSuccess(orderNo, isOffline) {
+        checkoutAttempt = null;
         var newId = HISTORY.length ? HISTORY[0].id + 1 : 1;
         var now = new Date();
         var hh = String(now.getHours()).padStart(2, '0');
@@ -376,72 +385,40 @@
         // Keep the shift totals in the header current for every payment method
         if (!isOffline && typeof updatePettyCashDisplay === 'function') updatePettyCashDisplay();
 
-        // Deduct petty cash if payment is cash and there's change
-        if (pmSel === 'cash' && chg > 0 && API.session && API.session.shiftId && !isOffline) {
-          try {
-            const pettyCashResult = await API.shifts.updatePettyCash(API.session.shiftId, chg);
-            
-            // Update petty cash display in header
-            if (typeof updatePettyCashDisplay === 'function') {
-              updatePettyCashDisplay();
-            }
-            
-            // Warn if petty cash is running low (below 50,000)
-            if (pettyCashResult.shift && pettyCashResult.shift.petty_cash < 50000) {
-              toast('⚠️ Petty cash tinggal Rp ' + Math.round(pettyCashResult.shift.petty_cash).toLocaleString('id-ID'), 'warn');
-            }
-          } catch (pettyCashErr) {
-            console.error('Failed to update petty cash:', pettyCashErr);
-            
-            // Check if it's insufficient petty cash error
-            if (pettyCashErr.message && pettyCashErr.message.toLowerCase().includes('insufficient')) {
-              toast('⚠️ Petty cash tidak cukup! Tolong isi ulang.', 'err');
-            } else {
-              toast('Peringatan: Petty cash tidak terupdate', 'warn');
-            }
-          }
-        }
-
         document.getElementById('pay-ov')?.remove();
         clearCart();
         if (isOpenBill) showOpenBillSuccess(grand, isOffline);
         else showSuccess(grand, chg, delivNote, isOffline);
       }
 
-      if (!navigator.onLine) {
-         if (typeof SyncManager !== 'undefined') {
-            const offlineId = await SyncManager.saveOrder(orderData);
-            await handleSuccess(offlineId, true);
-         } else {
-            toast('Aplikasi dalam mode offline', 'err');
-            if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-         }
-         return;
+      const resetButton = () => { if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; } };
+      async function keepOnDevice() {
+        let offlineId;
+        try {
+          offlineId = await SyncManager.saveOrder(orderData, requestKey);
+        } catch (error) {
+          console.error(error);
+          toast('Pesanan belum tersimpan. Periksa koneksi lalu coba lagi.', 'err');
+          return resetButton();
+        }
+        await handleSuccess(offlineId, true);
       }
 
+      if (!navigator.onLine) return keepOnDevice();
+
+      let res;
       try {
-        const res = await API.orders.create(orderData);
-        if (res.success) {
-          await handleSuccess(res.order ? res.order.order_number : null, false);
-        } else {
-          toast('Gagal: ' + res.error, 'err');
-          if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-        }
+        res = await API.orders.create(orderData, { idempotencyKey: requestKey });
+        if (!res.success) throw new Error(res.error);
       } catch (err) {
         console.error(err);
-        if (err.message.toLowerCase().includes('fetch') || err.message.toLowerCase().includes('network')) {
-           if (typeof SyncManager !== 'undefined') {
-              const offlineId = await SyncManager.saveOrder(orderData);
-              await handleSuccess(offlineId, true);
-           } else {
-              toast('Gagal memproses pesanan (Jaringan Terputus)', 'err');
-              if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-           }
-        } else {
-           toast('Gagal memproses pesanan: ' + err.message, 'err');
-           if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-        }
+        // No answer from the server: the sale may or may not be stored. Keep it with the same key.
+        const noAnswer = !navigator.onLine || /^Functions(Fetch|Relay)Error$/.test(err.name) || err instanceof TypeError || [502, 503, 504].includes(err.status);
+        if (noAnswer) return keepOnDevice();
+        toast('Gagal memproses pesanan: ' + err.message, 'err');
+        return resetButton();
       }
+      await handleSuccess(res.order ? res.order.order_number : null, false);
     }
 
     function showOpenBillSuccess(total, isOffline = false) {

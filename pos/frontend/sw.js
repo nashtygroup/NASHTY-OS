@@ -1,10 +1,11 @@
-const CACHE_NAME = 'nashty-pos-v22-client-fixes';
+const CACHE_NAME = 'nashty-pos-v23-critical-flow';
 const ASSETS = [
   './',
   './index.html',
   './css/components.css',
   './js/utils.js',
   './js/state.js',
+  './js/sync-manager.js',
   './js/printer.js',
   './js/auth.js',
   './js/app.js',

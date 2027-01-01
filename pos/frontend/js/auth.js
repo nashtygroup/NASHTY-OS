@@ -188,6 +188,7 @@
     async function showPettyCashModal(staff) {
       let autoResumed = false;
       let terminalConflict = null;
+      window.SHIFT_TAKEOVER = null;
       document.getElementById('petty-cash-modal')?.remove();
 
       // Check if there's an active shift first
@@ -226,6 +227,7 @@
       modal.className = 'shift-modal-overlay';
 
       if (terminalConflict) {
+        const canTakeOver = terminalConflict.shift && ['owner', 'manager'].includes(staff?.role);
         modal.innerHTML = `
           <div class="shift-modal shift-modal-start" role="dialog" aria-modal="true" aria-labelledby="start-shift-title">
             <div class="shift-modal-kicker">POS TERMINAL</div>
@@ -233,6 +235,7 @@
             <p class="shift-modal-sub">Selesaikan shift sebelumnya sebelum memulai shift baru.</p>
             <div class="shift-status error" role="alert" id="active-shift-message"></div>
             <button id="change-shift-cashier-btn" class="shift-btn primary shift-btn-full">Ganti Kasir</button>
+            ${canTakeOver ? '<button id="take-over-shift-btn" class="shift-btn secondary shift-btn-full" style="margin-top:8px">Ambil Alih untuk Menutup Shift</button>' : ''}
           </div>
         `;
         modal.querySelector('#active-shift-message').textContent = terminalConflict.message
@@ -241,6 +244,17 @@
         changeCashierBtn.addEventListener('click', () => {
           API.auth.logout();
           window.location.reload();
+        });
+        modal.querySelector('#take-over-shift-btn')?.addEventListener('click', async () => {
+          // The manager works in the cashier's shift: settle or void open bills, then close it.
+          API.session.shiftId = terminalConflict.shift.id;
+          API.session.shift = terminalConflict.shift;
+          API.auth.persistSession?.();
+          window.SHIFT_TAKEOVER = terminalConflict.staffName;
+          modal.remove();
+          updatePettyCashDisplay();
+          await loadMenuAfterShift();
+          toast('Shift ' + terminalConflict.staffName + ' diambil alih. Selesaikan open bill di Riwayat, lalu tutup shift.', 'info');
         });
         document.body.appendChild(modal);
         changeCashierBtn.focus();
@@ -257,7 +271,7 @@
             <label for="petty-cash-input">Uang Kembalian (Petty Cash)</label>
             <input type="number" id="petty-cash-input" placeholder="200000" value="200000" 
               class="shift-input">
-            <span class="shift-help">Uang khusus untuk kembalian pembeli. Akan berkurang otomatis saat ada transaksi cash.</span>
+            <span class="shift-help">Uang modal di laci untuk kembalian. Dihitung kembali saat tutup shift.</span>
           </div>
           
           <button id="start-shift-btn" class="shift-btn primary shift-btn-full">
@@ -370,6 +384,7 @@
       }
 
       initCats(); renderMenu(); loadHist();
+      SyncManager.syncOrders();
     }
     
     function updatePettyCashDisplay() {
@@ -534,7 +549,7 @@
           <h2 id="end-shift-title">Tutup Shift</h2>
           <p class="shift-modal-sub">Hitung uang di laci kasir untuk menutup shift</p>
           <div class="shift-cash-box">
-            <span>Petty Cash Sisa</span>
+            <span>Petty Cash</span>
             <strong>${fr(pettyCash)}</strong>
           </div>
           <div class="shift-cash-box">
@@ -565,15 +580,25 @@
       
       document.getElementById('confirm-end-shift-btn').addEventListener('click', async () => {
         const endCash = parseFloat(document.getElementById('end-cash-input').value) || 0;
-        const notes = document.getElementById('shift-notes-input').value || '';
-        
+        let notes = document.getElementById('shift-notes-input').value || '';
+        const confirmButton = document.getElementById('confirm-end-shift-btn');
+        confirmButton.disabled = true;
+
         try {
+          const unsent = await SyncManager.beforeShiftClose(API.session.shiftId);
+          if (unsent.waiting.length) throw new Error(unsent.waiting.length + ' pesanan offline belum terkirim. Pastikan internet tersambung, lalu coba lagi.');
+          if (unsent.rejected.length) {
+            const summary = unsent.rejected.length + ' pesanan offline ditolak server, total ' + fr(unsent.rejected.reduce((sum, entry) => sum + Number(entry.payload.total || 0), 0));
+            if (!confirm(summary + '.\n\nPesanan ini tidak masuk laporan dan akan ditulis di catatan shift. Tetap tutup shift?')) { confirmButton.disabled = false; return; }
+            notes = [notes, summary].filter(Boolean).join('\n');
+          }
           const result = await API.shifts.end(API.session.shiftId, endCash, notes);
           modal.remove();
           
           // Show shift report
           showShiftReport(result.report || result.shift);
         } catch (err) {
+          confirmButton.disabled = false;
           alert('Gagal mengakhiri shift: ' + err.message);
         }
       });
@@ -728,7 +753,7 @@
             <div class="shift-panel-title">Ringkasan Cash</div>
             <div class="shift-cash-list">
               <div class="shift-cash-row">
-                <span>Petty Cash Sisa</span>
+                <span>Petty Cash</span>
                 <strong>${fr(pettyCash)}</strong>
               </div>
               <div class="shift-cash-row">

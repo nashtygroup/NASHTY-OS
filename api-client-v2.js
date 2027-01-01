@@ -69,7 +69,7 @@ function normalizeShiftMoney(value) {
 function terminalShiftActiveError(conflict = {}) {
   const staffName = conflict.staffName || 'kasir sebelumnya';
   const error = new Error(
-    conflict.message || `Terminal masih memiliki shift aktif atas nama ${staffName}. Ganti ke kasir tersebut dan akhiri shift terlebih dahulu.`
+    conflict.message || `Terminal masih memiliki shift aktif atas nama ${staffName}. Ganti ke kasir tersebut untuk mengakhiri shift, atau minta manager mengambil alih.`
   );
   error.code = 'TERMINAL_SHIFT_ACTIVE';
   error.terminalConflict = conflict;
@@ -1622,7 +1622,7 @@ const API = {
 
   // ========== ORDERS ==========
   orders: {
-    async create(orderData) {
+    async create(orderData, { idempotencyKey } = {}) {
       if (!API.session.tenantId) throw new Error('No tenant ID in session');
       if (!API.session.outletId) throw new Error('No outlet ID in session');
       if (!API.session.user) throw new Error('No user in session');
@@ -1636,10 +1636,11 @@ const API = {
       };
 
       if (CLOUD) {
-        if (!API.session.shiftId) throw new Error('Open staff shift is required');
+        const shiftId = orderData.shiftId || API.session.shiftId;
+        if (!shiftId) throw new Error('Open staff shift is required');
         const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
         const cloudOrder = {
-          ...orderData, shiftId: API.session.shiftId,
+          ...orderData, shiftId,
           memberId: orderData.memberId || null,
           orderType: normalizeOrderTypeForWrite(orderData.orderType),
           notes: orderData.notes || null,
@@ -1656,7 +1657,7 @@ const API = {
               .map((modifier) => ({ optionId: modifier.optionId, quantity: modifier.quantity || 1 })),
           })),
         };
-        const result = await CLOUD.invoke('create-order', cloudOrder, newIdempotencyKey());
+        const result = await CLOUD.invoke('create-order', cloudOrder, idempotencyKey || newIdempotencyKey());
         return { success: true, order: { id: result.orderId, order_number: result.orderNumber, total: result.total } };
       }
 
@@ -1942,8 +1943,9 @@ const API = {
               shiftId: shift.id,
               staffId: shift.staff_id,
               staffName,
+              shift: { ...shift, user_name: staffName },
               terminalName: terminal.name,
-              message: `Shift kasir ${staffName} masih aktif di terminal ini. Ganti ke kasir tersebut dan akhiri shift terlebih dahulu.`,
+              message: `Shift kasir ${staffName} masih aktif di terminal ini. Ganti ke kasir tersebut untuk mengakhiri shift, atau minta manager mengambil alih.`,
             },
           };
         }

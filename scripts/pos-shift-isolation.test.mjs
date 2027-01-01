@@ -29,7 +29,7 @@ test('recent shift reports use the closed-shift history contract, not a seven da
 test('cloud session restore clears stale closed shifts and checkout requires an active shift', () => {
   assert.match(apiClient, /\.eq\('outlet_id', API\.session\.outletId\)\s*\n\s*\.eq\('status', 'open'\)/);
   assert.match(apiClient, /API\.session\.shiftId = null;\s*\n\s*API\.session\.shift = null;/);
-  assert.match(apiClient, /if \(!API\.session\.shiftId\) throw new Error\('Open staff shift is required'\)/);
+  assert.match(apiClient, /const shiftId = orderData\.shiftId \|\| API\.session\.shiftId;\s+if \(!shiftId\) throw new Error\('Open staff shift is required'\)/);
 });
 
 test('migration enforces runtime shift isolation in database commands', () => {
