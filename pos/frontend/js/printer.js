@@ -31,17 +31,25 @@ class ThermalPrinter {
   }
 
   connectedTransports() {
-    const adapter = window.NashtyPrinter?.printer;
-    const transports = [];
-    if (adapter?.bluetoothDevice) transports.push('bluetooth');
-    if (adapter?.usbDevice) transports.push('usb');
-    return transports;
+    return [...new Set(this.connectedPrinters().map(item => item.transport))];
+  }
+
+  isSlotConnected(adapter, slot, transport) {
+    if (transport === 'usb') {
+      if (typeof adapter?.isUsbConnected === 'function') return adapter.isUsbConnected(slot);
+      const device = adapter?.usbPrinters?.[slot];
+      return Boolean(device && (typeof device.opened !== 'boolean' || device.opened));
+    }
+    if (typeof adapter?.isBluetoothConnected === 'function') return adapter.isBluetoothConnected(slot);
+    const connection = adapter?.bluetoothPrinters?.[slot];
+    if (!connection?.characteristic) return false;
+    return !connection.device?.gatt || connection.device.gatt.connected === true;
   }
 
   connectedPrinters() {
     const adapter = window.NashtyPrinter?.printer;
     return Object.entries(this.printerSlots)
-      .filter(([slot, meta]) => meta.transport && (meta.transport === 'usb' ? adapter?.usbPrinters?.[slot] : adapter?.bluetoothPrinters?.[slot]))
+      .filter(([slot, meta]) => meta.transport && this.isSlotConnected(adapter, slot, meta.transport))
       .map(([slot, meta]) => ({ slot, label: meta.label, transport: meta.transport }));
   }
 
@@ -63,7 +71,7 @@ class ThermalPrinter {
     const slots = slot ? [slot] : Object.keys(this.printerSlots);
     let connected = 0;
     for (const targetSlot of slots) {
-      if (adapter.bluetoothPrinters?.[targetSlot]) continue;
+      if (this.isSlotConnected(adapter, targetSlot, 'bluetooth')) continue;
       try {
         const name = await adapter.connectSavedBluetooth(targetSlot);
         if (!name) continue;
@@ -76,6 +84,48 @@ class ThermalPrinter {
       }
     }
     if (connected) this.refreshPrinterModals();
+    return connected;
+  }
+
+  async autoConnectSavedUsb(slot) {
+    const adapter = window.NashtyPrinter?.printer;
+    if (!adapter || typeof adapter.connectSavedUsb !== 'function') return 0;
+    const slots = slot ? [slot] : Object.keys(this.printerSlots);
+    let connected = 0;
+    for (const targetSlot of slots) {
+      if (this.isSlotConnected(adapter, targetSlot, 'usb')) continue;
+      try {
+        const name = await adapter.connectSavedUsb(targetSlot);
+        if (!name) continue;
+        this.device = adapter.usbDevice;
+        this.transport = 'usb';
+        this.printerSlots[targetSlot].transport = 'usb';
+        connected += 1;
+      } catch (err) {
+        console.warn('USB printer auto-connect failed:', err);
+      }
+    }
+    if (connected) this.refreshPrinterModals();
+    return connected;
+  }
+
+  async autoConnectSavedPrinter(slot) {
+    const adapter = window.NashtyPrinter?.printer;
+    if (!adapter) return 0;
+    const slots = slot ? [slot] : Object.keys(this.printerSlots);
+    let connected = 0;
+    for (const targetSlot of slots) {
+      if (this.connectedPrinters().some(item => item.slot === targetSlot)) continue;
+      const preferred = typeof adapter.savedTransport === 'function' ? adapter.savedTransport(targetSlot) : null;
+      if (preferred === 'usb') connected += await this.autoConnectSavedUsb(targetSlot);
+      else if (preferred === 'bluetooth') connected += await this.autoConnectSavedBluetooth(targetSlot);
+      else {
+        connected += await this.autoConnectSavedBluetooth(targetSlot);
+        if (!this.connectedPrinters().some(item => item.slot === targetSlot)) {
+          connected += await this.autoConnectSavedUsb(targetSlot);
+        }
+      }
+    }
     return connected;
   }
 
@@ -260,16 +310,11 @@ class ThermalPrinter {
   }
 
   async printText(text, slot = 'receipt') {
-    const connectedPrinters = this.connectedPrinters();
-    if (!this.device && this.connectedTransports().length === 0 && connectedPrinters.length === 0) {
-      await this.autoConnectSavedBluetooth(slot);
+    let slotPrinter = this.connectedPrinters().find(item => item.slot === slot);
+    if (!slotPrinter) {
+      await this.autoConnectSavedPrinter(slot);
+      slotPrinter = this.connectedPrinters().find(item => item.slot === slot);
     }
-    if (!this.device && this.connectedTransports().length === 0 && this.connectedPrinters().length === 0) {
-      const capabilities = window.NashtyPrinter?.printer.capabilities || {};
-      const preferred = capabilities.bluetooth ? 'bluetooth' : 'usb';
-      await this.connect(preferred, slot);
-    }
-    const slotPrinter = this.connectedPrinters().find(item => item.slot === slot);
     if (!slotPrinter) {
       toast(`${this.printerSlots[slot]?.label || 'Printer'} belum terhubung`, 'err');
       return false;
@@ -280,22 +325,24 @@ class ThermalPrinter {
   }
 
   async printReceipt(receipt, slot) {
-    const connectedPrinters = this.connectedPrinters();
-    if(!this.device && this.connectedTransports().length === 0 && connectedPrinters.length === 0) {
-      await this.autoConnectSavedBluetooth(slot || 'receipt');
+    let connectedPrinters = this.connectedPrinters();
+    if (connectedPrinters.length === 0) {
+      await this.autoConnectSavedPrinter(slot || 'receipt');
+      connectedPrinters = this.connectedPrinters();
     }
-    if(!this.device && this.connectedTransports().length === 0 && this.connectedPrinters().length === 0) {
+    if (connectedPrinters.length === 0) {
       const capabilities = window.NashtyPrinter?.printer.capabilities || {};
       const preferred = capabilities.bluetooth ? 'bluetooth' : 'usb';
       await this.connect(preferred, slot || 'receipt');
+      connectedPrinters = this.connectedPrinters();
     }
-    const slotPrinter = slot ? this.connectedPrinters().find(item => item.slot === slot) : null;
+    const slotPrinter = slot ? connectedPrinters.find(item => item.slot === slot) : null;
     if (slot && !slotPrinter) {
       toast(`${this.printerSlots[slot]?.label || 'Printer'} belum terhubung`, 'err');
       return false;
     }
     const transports = this.connectedTransports();
-    if(this.device || transports.length || slotPrinter) {
+    if (connectedPrinters.length || transports.length || slotPrinter) {
        // Fetch receipt settings from backend
        let settings = {};
        try {
@@ -308,7 +355,7 @@ class ThermalPrinter {
          console.warn('⚠️ Failed to load receipt settings, using defaults:', err);
        }
        
-       const targets = slotPrinter ? [slotPrinter] : (this.connectedPrinters().length ? this.connectedPrinters() : transports.map(t => ({ transport: t, slot: 'default' })));
+       const targets = slotPrinter ? [slotPrinter] : (connectedPrinters.length ? connectedPrinters : transports.map(t => ({ transport: t, slot: 'default' })));
        const copies = Math.max(1, Math.min(3, Number.parseInt(settings.receiptCopies ?? settings.receipt_copies ?? 1, 10) || 1));
        const jobs = targets.flatMap(t => Array.from({ length: copies }, () => t));
        const results = [];
@@ -332,14 +379,22 @@ class ThermalPrinter {
   refreshPrinterModals() {
     if (document.getElementById('printer-connect-modal')) showPrinterConnectModal(true);
     if (document.getElementById('receipt-printer-modal')) showReceiptPrinterModal(window.__lastReceiptPrintPayload, true);
+    if (document.getElementById('report-printer-modal')) showReportPrinterModal(window.__lastReportPrintPayload, true);
   }
 }
 
 window.printer = new ThermalPrinter();
 if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
-  const autoConnectPrinters = () => window.printer.autoConnectSavedBluetooth();
+  const autoConnectPrinters = () => window.printer.autoConnectSavedPrinter();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', autoConnectPrinters, { once: true });
   else autoConnectPrinters();
+}
+if (typeof window.addEventListener === 'function') {
+  window.addEventListener('nashty-printer-disconnected', () => {
+    if (!window.printer.connectedPrinters().length) window.printer.device = null;
+    window.printer.refreshPrinterModals();
+    toast('Koneksi printer terputus. Hubungkan kembali sebelum mencetak.', 'err');
+  });
 }
 
 function showPrinterConnectModal(replace = false) {
@@ -347,8 +402,16 @@ function showPrinterConnectModal(replace = false) {
   const ov = document.createElement('div');
   ov.className = 'ov';
   ov.id = 'printer-connect-modal';
+  ov.style.zIndex = '12000';
+  const adapter = window.NashtyPrinter?.printer;
+  const connected = printer.connectedPrinters();
   const slots = Object.entries(printer.printerSlots).map(([slot, meta]) => {
-    const status = meta.transport ? `Terhubung via ${meta.transport.toUpperCase()}` : 'Belum terhubung';
+    const live = connected.find(item => item.slot === slot);
+    const hasSaved = Boolean(
+      (typeof adapter?.hasSavedBluetooth === 'function' && adapter.hasSavedBluetooth(slot)) ||
+      (typeof adapter?.hasSavedUsb === 'function' && adapter.hasSavedUsb(slot))
+    );
+    const status = live ? `Terhubung via ${live.transport.toUpperCase()}` : hasSaved ? 'Tersimpan, tetapi belum tersambung' : 'Belum terhubung';
     return `<div style="border:1px solid var(--brd2);border-radius:12px;padding:12px;background:var(--sf2)">
       <div style="font-size:13px;font-weight:800;color:var(--txt);margin-bottom:3px">${meta.label}</div>
       <div style="font-size:11px;color:var(--txt3);margin-bottom:10px">${status}</div>
@@ -375,7 +438,155 @@ function showReceiptPrinterModal(receipt, replace = false) {
   const ov = document.createElement('div');
   ov.className = 'ov';
   ov.id = 'receipt-printer-modal';
+  ov.style.zIndex = '11000';
   ov.innerHTML = `<div class="mo" style="width:390px"><div class="mo-h"><div class="mo-t">Cetak Struk</div><div class="mo-x" onclick="document.getElementById('receipt-printer-modal')?.remove()">×</div></div><div class="mo-b" style="display:flex;flex-direction:column;gap:10px">${slotButtons}<button class="sbtn" onclick="showPrinterConnectModal()">Connect Printer</button><p style="font-size:12px;color:var(--txt3);line-height:1.4;margin:0">Modal ini tetap terbuka setelah cetak. Tutup dengan tombol × kalau sudah selesai.</p></div></div>`;
   ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
   document.body.appendChild(ov);
+}
+
+async function printReportFromModal(button = null, reportText = null) {
+  const pendingPayload = reportText == null ? window.__lastReportPrintPayload : reportText;
+  if (!pendingPayload) return toast('Laporan belum siap dicetak', 'err');
+  if (window.__reportPrintInFlight) {
+    toast('Laporan sedang dicetak, mohon tunggu...', 'info');
+    return window.__reportPrintInFlight;
+  }
+  const payload = String(pendingPayload);
+  const idleLabel = button?.textContent || printer.printerSlots.receipt.label;
+  const printJob = (async () => {
+    let ok = false;
+    if (button) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = 'Mencetak Laporan...';
+    } else {
+      toast('Mencetak laporan thermal...', 'info');
+    }
+    try {
+      ok = await printer.printText(payload, 'receipt');
+      if (ok && button) button.textContent = 'Laporan Terkirim';
+      return ok;
+    } catch (error) {
+      console.error('Report print error:', error);
+      toast('Gagal mencetak laporan: ' + error.message, 'err');
+      return false;
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        if (!ok) button.textContent = idleLabel;
+      }
+    }
+  })();
+  window.__reportPrintInFlight = printJob;
+  try {
+    return await printJob;
+  } finally {
+    if (window.__reportPrintInFlight === printJob) window.__reportPrintInFlight = null;
+  }
+}
+
+async function connectAndPrintReport(transport, button = null) {
+  if (!window.__lastReportPrintPayload) return toast('Laporan belum siap dicetak', 'err');
+  const activeOperation = window.__reportRequestInFlight || window.__reportPrintInFlight;
+  if (activeOperation) {
+    toast('Permintaan cetak laporan sedang diproses...', 'info');
+    return activeOperation;
+  }
+  if (window.__reportConnectInFlight) {
+    toast('Printer sedang dihubungkan, mohon tunggu...', 'info');
+    return window.__reportConnectInFlight;
+  }
+  const payload = String(window.__lastReportPrintPayload);
+  const idleLabel = button?.textContent || '';
+  const connectJob = (async () => {
+    if (button) {
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+      button.textContent = transport === 'usb' ? 'Menghubungkan USB...' : 'Menghubungkan Bluetooth...';
+    }
+    try {
+      const connected = await printer.connect(transport, 'receipt');
+      if (!connected) return false;
+      document.getElementById('report-printer-modal')?.remove();
+      return await printReportFromModal(null, payload);
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.textContent = idleLabel;
+      }
+    }
+  })();
+  window.__reportConnectInFlight = connectJob;
+  try {
+    return await connectJob;
+  } finally {
+    if (window.__reportConnectInFlight === connectJob) window.__reportConnectInFlight = null;
+  }
+}
+
+async function requestReportPrint(reportText) {
+  if (!reportText) return toast('Laporan belum siap dicetak', 'err');
+  const activeOperation = window.__reportRequestInFlight || window.__reportConnectInFlight || window.__reportPrintInFlight;
+  if (activeOperation) {
+    toast('Permintaan cetak laporan sedang diproses...', 'info');
+    return activeOperation;
+  }
+  const payload = String(reportText);
+  window.__lastReportPrintPayload = payload;
+  const requestJob = (async () => {
+    document.getElementById('report-printer-modal')?.remove();
+    let receiptPrinter = printer.connectedPrinters().find(item => item.slot === 'receipt');
+    if (!receiptPrinter) {
+      const adapter = window.NashtyPrinter?.printer;
+      const hasSavedPrinter = Boolean(
+        (typeof adapter?.hasSavedBluetooth === 'function' && adapter.hasSavedBluetooth('receipt')) ||
+        (typeof adapter?.hasSavedUsb === 'function' && adapter.hasSavedUsb('receipt'))
+      );
+      if (hasSavedPrinter) {
+        showReportPrinterModal(payload, false, 'checking');
+        await printer.autoConnectSavedPrinter('receipt');
+        receiptPrinter = printer.connectedPrinters().find(item => item.slot === 'receipt');
+      }
+    }
+    if (receiptPrinter) {
+      document.getElementById('report-printer-modal')?.remove();
+      return printReportFromModal();
+    }
+    showReportPrinterModal(payload);
+    return false;
+  })();
+  window.__reportRequestInFlight = requestJob;
+  try {
+    return await requestJob;
+  } finally {
+    if (window.__reportRequestInFlight === requestJob) window.__reportRequestInFlight = null;
+  }
+}
+
+function showReportPrinterModal(reportText, replace = false, state = 'idle') {
+  if (!reportText) return toast('Laporan belum siap dicetak', 'err');
+  window.__lastReportPrintPayload = reportText;
+  document.getElementById('report-printer-modal')?.remove();
+  const connected = printer.connectedPrinters();
+  const isReady = connected.some(item => item.slot === 'receipt');
+  const adapter = window.NashtyPrinter?.printer;
+  const hasSavedBluetooth = typeof adapter?.hasSavedBluetooth === 'function' && adapter.hasSavedBluetooth('receipt');
+  const hasSavedUsb = typeof adapter?.hasSavedUsb === 'function' && adapter.hasSavedUsb('receipt');
+  const isChecking = state === 'checking' && !isReady;
+  const ov = document.createElement('div');
+  ov.className = 'ov';
+  ov.id = 'report-printer-modal';
+  ov.style.zIndex = '11000';
+  const body = isReady
+    ? `<p style="font-size:13px;color:var(--txt2);line-height:1.5;margin:0">Printer 1 sudah terhubung. Laporan akan dicetak sebagai thermal 32 kolom.</p><button class="btn-new" style="margin:0;background:var(--or);color:#fff" onclick="printReportFromModal(this)">Cetak Laporan Thermal</button>`
+    : isChecking
+      ? `<p style="font-size:13px;color:var(--txt2);line-height:1.5;margin:0">Mengecek printer thermal yang pernah disimpan di perangkat ini. Pastikan printer menyala dan berada dalam jangkauan.</p><button type="button" class="sbtn" disabled aria-busy="true">Mengecek koneksi...</button>`
+      : `<p style="font-size:13px;color:var(--txt2);line-height:1.5;margin:0">Printer 1 belum terhubung di perangkat ini. Hubungkan printer terlebih dahulu untuk melanjutkan cetak laporan thermal.</p>${hasSavedBluetooth || hasSavedUsb ? '<p style="font-size:12px;color:var(--ye);line-height:1.45;margin:0">Printer tersimpan ditemukan, tetapi sedang tidak tersambung. Pastikan printer menyala lalu hubungkan kembali.</p>' : ''}<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><button type="button" class="sbtn" onclick="connectAndPrintReport('bluetooth',this)">Hubungkan Bluetooth</button><button type="button" class="sbtn" onclick="connectAndPrintReport('usb',this)">Hubungkan USB</button></div><p style="font-size:12px;color:var(--txt3);line-height:1.45;margin:0">Setelah berhasil dipasangkan, pilihan Printer 1 disimpan di perangkat ini dan akan dicoba tersambung otomatis saat POS dibuka kembali.</p>`;
+  const title = isReady ? 'Cetak Laporan Thermal' : isChecking ? 'Mengecek Printer Thermal' : 'Printer Thermal Belum Terhubung';
+  ov.innerHTML = `<div class="mo" role="dialog" aria-modal="true" aria-labelledby="report-printer-title" style="width:min(430px,calc(100vw - 24px))"><div class="mo-h"><div class="mo-t" id="report-printer-title">${title}</div><button type="button" class="mo-x" aria-label="Tutup pemilih printer laporan" onclick="document.getElementById('report-printer-modal')?.remove()">×</button></div><div class="mo-b" style="display:flex;flex-direction:column;gap:12px">${body}</div></div>`;
+  ov.addEventListener('click', event => { if (event.target === ov) ov.remove(); });
+  document.body.appendChild(ov);
+  return true;
 }

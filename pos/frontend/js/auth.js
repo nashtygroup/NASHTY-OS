@@ -2,6 +2,11 @@
        LOGIN
     ════════════════════════ */
     async function initLogin() {
+      if (!window.NashtyCloud?.enabled) {
+        window.STAFF_LIST = [];
+        renderStaffSelection('Konfigurasi cloud POS tidak tersedia');
+        return;
+      }
       if (window.NashtyCloud?.enabled && !localStorage.getItem('nashty_token')) {
         window.STAFF_LIST = [];
         renderStaffSelection();
@@ -14,31 +19,27 @@
           // Store staff list globally
           window.STAFF_LIST = res.staff;
           renderStaffSelection();
-        } else if (!window.NashtyCloud?.enabled) {
-          // Fallback: Use demo data if no staff in DB
-          window.STAFF_LIST = [
-            { id: 'user-1', name: 'Ahmad Wijaya', role: 'cashier', avatar: null },
-            { id: 'user-2', name: 'Siti Nurhaliza', role: 'cashier', avatar: null },
-            { id: 'user-3', name: 'Budi Santoso', role: 'manager', avatar: null },
-            { id: 'user-4', name: 'Dewi Lestari', role: 'cashier', avatar: null }
-          ];
-          renderStaffSelection();
+        } else {
+          window.STAFF_LIST = [];
+          renderStaffSelection('Belum ada staff aktif untuk outlet ini');
         }
       } catch (err) {
         console.error('Failed to load staff:', err);
-        window.STAFF_LIST = window.NashtyCloud?.enabled ? [] : [
-          { id: 'user-1', name: 'Ahmad Wijaya', role: 'cashier', avatar: null },
-          { id: 'user-2', name: 'Siti Nurhaliza', role: 'cashier', avatar: null },
-          { id: 'user-3', name: 'Budi Santoso', role: 'manager', avatar: null },
-          { id: 'user-4', name: 'Dewi Lestari', role: 'cashier', avatar: null }
-        ];
-        renderStaffSelection();
+        window.STAFF_LIST = [];
+        renderStaffSelection('Gagal memuat daftar staff');
       }
     }
     
-    function renderStaffSelection() {
+    function renderStaffSelection(emptyMessage = 'Belum ada staff aktif') {
       const container = document.getElementById('step-staff');
       if (!container) return;
+      if (!window.STAFF_LIST?.length) {
+        container.innerHTML = `
+          <h2 style="margin:0 0 12px;font-size:28px;font-weight:700;text-align:center">POS belum siap</h2>
+          <p style="margin:0;color:#b91c1c;text-align:center">${emptyMessage}</p>
+        `;
+        return;
+      }
       
       container.innerHTML = `
         <h2 style="margin: 0 0 12px 0; font-size: 28px; font-weight: 700; text-align: center;">Siapa yang bertugas?</h2>
@@ -186,6 +187,7 @@
     
     async function showPettyCashModal(staff) {
       let autoResumed = false;
+      let terminalConflict = null;
       document.getElementById('petty-cash-modal')?.remove();
 
       // Check if there's an active shift first
@@ -203,6 +205,8 @@
           }
           updatePettyCashDisplay();
           autoResumed = true;
+        } else if (activeShiftRes.terminalConflict) {
+          terminalConflict = activeShiftRes.terminalConflict;
         }
       } catch (err) {
         console.error('Failed to check active shift:', err);
@@ -220,6 +224,28 @@
       modal.id = 'petty-cash-modal';
       ensureEndShiftModalStyles();
       modal.className = 'shift-modal-overlay';
+
+      if (terminalConflict) {
+        modal.innerHTML = `
+          <div class="shift-modal shift-modal-start" role="dialog" aria-modal="true" aria-labelledby="start-shift-title">
+            <div class="shift-modal-kicker">POS TERMINAL</div>
+            <h2 id="start-shift-title">Terminal Masih Digunakan</h2>
+            <p class="shift-modal-sub">Selesaikan shift sebelumnya sebelum memulai shift baru.</p>
+            <div class="shift-status error" role="alert" id="active-shift-message"></div>
+            <button id="change-shift-cashier-btn" class="shift-btn primary shift-btn-full">Ganti Kasir</button>
+          </div>
+        `;
+        modal.querySelector('#active-shift-message').textContent = terminalConflict.message
+          || 'Masuk sebagai kasir tersebut, lalu akhiri shift sebelum memulai shift baru.';
+        const changeCashierBtn = modal.querySelector('#change-shift-cashier-btn');
+        changeCashierBtn.addEventListener('click', () => {
+          API.auth.logout();
+          window.location.reload();
+        });
+        document.body.appendChild(modal);
+        changeCashierBtn.focus();
+        return;
+      }
       
       modal.innerHTML = `
         <div class="shift-modal shift-modal-start" role="dialog" aria-modal="true" aria-labelledby="start-shift-title">
@@ -553,6 +579,15 @@
       });
     }
     
+    async function prepareShiftReportForPrint(shift) {
+      const shiftId = shift?.id || shift?.shift_id || shift?.shiftId;
+      if (!shiftId) throw new Error('ID shift tidak tersedia');
+      if (typeof renderLaporan !== 'function') throw new Error('Modul laporan belum tersedia');
+      const reportDate = shift.ended_at || shift.endedAt || shift.closed_at || shift.closedAt || shift.started_at || shift.startedAt;
+      await renderLaporan({ shiftId, settlement: shift, reportDate });
+      return true;
+    }
+
     function showShiftReport(shift) {
       shift = shift || {};
       const modal = document.createElement('div');
@@ -723,12 +758,36 @@
         `;
       }
       document.body.appendChild(modal);
-      
-      document.getElementById('print-shift-report-btn').addEventListener('click', () => {
+
+      const printButton = modal.querySelector('#print-shift-report-btn');
+      let reportReady = false;
+      const preparePrint = async () => {
+        if (!printButton) return;
+        printButton.disabled = true;
+        printButton.setAttribute('aria-busy', 'true');
+        printButton.textContent = 'Menyiapkan Laporan...';
+        try {
+          await prepareShiftReportForPrint(shift);
+          reportReady = true;
+          printButton.textContent = 'Print Laporan';
+        } catch (error) {
+          console.error('Failed to prepare closed shift report', error);
+          reportReady = false;
+          printButton.textContent = 'Coba Siapkan Lagi';
+          toast('Laporan belum siap dicetak: ' + error.message, 'err');
+        } finally {
+          printButton.disabled = false;
+          printButton.removeAttribute('aria-busy');
+        }
+      };
+
+      printButton?.addEventListener('click', () => {
+        if (!reportReady) return preparePrint();
         printShiftReport();
       });
+      preparePrint();
       
-      document.getElementById('close-shift-report-btn').addEventListener('click', () => {
+      modal.querySelector('#close-shift-report-btn').addEventListener('click', () => {
         modal.remove();
         // Logout and show login screen
         performLogout();

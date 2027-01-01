@@ -28,7 +28,7 @@
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
     function clearCart() {
-      cart = []; discount = 0; curMember = null; curMemberPhone = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
+      cart = []; discount = 0; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
       resetOrderType();
       renderCart(); renderMenu(document.getElementById('msearch').value);

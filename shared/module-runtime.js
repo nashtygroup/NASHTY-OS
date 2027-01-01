@@ -1,6 +1,8 @@
 (function moduleRuntime(global) {
   'use strict';
 
+  const pendingStaffRequirements = new Map();
+
   function element(tag, options = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(options)) {
@@ -67,7 +69,7 @@
     throw new Error(message);
   }
 
-  async function requireStaff({ roles } = {}) {
+  async function verifyStaff({ roles } = {}) {
     const cloud = global.NashtyCloud;
     if (!cloud?.enabled) return showTerminalLoginRequired(cloud, 'Supabase configuration is required');
     let auth;
@@ -149,14 +151,33 @@
     });
   }
 
+  async function requireStaff(options = {}) {
+    const roles = Array.isArray(options.roles) ? [...options.roles].sort() : undefined;
+    const requirementKey = roles?.join(',') || '*';
+    const existing = pendingStaffRequirements.get(requirementKey);
+    if (existing) return existing;
+
+    const pending = verifyStaff({ roles });
+    pendingStaffRequirements.set(requirementKey, pending);
+    try {
+      return await pending;
+    } finally {
+      if (pendingStaffRequirements.get(requirementKey) === pending) {
+        pendingStaffRequirements.delete(requirementKey);
+      }
+    }
+  }
+
   async function action(name, payload = {}) {
     const mutation = /\.(save|delete|record|adjust|update|promote)/.test(name);
+    const roles = name.startsWith('cost.') ? ['manager', 'owner'] : undefined;
+    await requireStaff({ roles });
     try {
       return await global.NashtyCloud.invoke('module-data', { action: name, payload }, mutation ? crypto.randomUUID() : undefined);
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         global.NashtyCloud.clearStaffSession?.();
-        await requireStaff({ roles: name.startsWith('cost.') ? ['manager', 'owner'] : undefined });
+        await requireStaff({ roles });
         return global.NashtyCloud.invoke('module-data', { action: name, payload }, mutation ? crypto.randomUUID() : undefined);
       }
       throw error;

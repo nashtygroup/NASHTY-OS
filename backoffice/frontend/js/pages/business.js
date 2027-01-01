@@ -8,6 +8,7 @@ PAGES.outlets = async () => {
     console.error(e);
     businessOutlets = [];
   }
+  syncActiveOutletDisplay(businessOutlets);
 
   return `
 <div class="ph">

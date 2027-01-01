@@ -157,7 +157,6 @@
 
       var PMC = { 'Tunai': '#22C55E', 'QRIS': '#3B82F6', 'BCA': '#1E40AF', 'Debit': '#A855F7', 'GoFood': '#E3175B', 'GrabFood': '#00B14F', 'ShopeeFood': '#EE4D2D', 'Transfer': '#06B6D4' };
       var TYC = { 'dine': '#E4540C', 'take': '#3B82F6', 'gofood': '#E3175B', 'grabfood': '#00B14F', 'shopee': '#EE4D2D', 'GoFood': '#E3175B', 'GrabFood': '#00B14F', 'ShopeeFood': '#EE4D2D', 'dine-in': '#E4540C', 'takeaway': '#3B82F6', 'shopeefood': '#EE4D2D' };
-      var TYL = { 'dine': 'Dine In', 'take': 'Take Away', 'gofood': 'GoFood', 'grabfood': 'GrabFood', 'shopee': 'ShopeeFood', 'GoFood': 'GoFood', 'GrabFood': 'GrabFood', 'ShopeeFood': 'ShopeeFood', 'dine-in': 'Dine In', 'takeaway': 'Take Away', 'shopeefood': 'ShopeeFood' };
       var done = allTodayOrders.filter(function (h) { return h.status === 'done'; });
       var voided = allTodayOrders.filter(function (h) { return h.status === 'voided' || h.status === 'cancelled'; });
       var refundsForReport = options.settlement ? [] : REFUNDS;
@@ -217,7 +216,7 @@
       h += lR('Gross Sales', fr(gSales), 0, 0, 0, ''); h += lR('Diskon', fr(tDisc), 0, 0, 1, ''); h += lR('Refund', fr(tRefund), 0, 0, 1, ''); h += lR('Net Sales', fr(netSales), 1, 1, 0, ''); h += lR(taxLabel, fr(tTax), 0, 0, 0, ''); h += lR(serviceLabel, fr(tSvc), 0, 0, 0, ''); h += lR('COGS', fr(totalCogs), 0, 0, 0, totalCogs > 0 ? '' : 'dim'); h += lR('Total Collected', fr(tColl), 1, 1, 0, 'or'); h += lR('Total Potongan Pembayaran', fr(totalPaymentDeductions), 0, 0, totalPaymentDeductions > 0, totalPaymentDeductions > 0 ? 'neg' : 'dim'); h += lR('Net Setelah Potongan', fr(netAfterPaymentDeductions), 1, 1, 0, 'or');
       h += '</div></div>';
       h += '<div><div class="lap-section-lbl">Penjualan per Tipe Order</div><div class="lap-data-table"><div class="ldt-head ldt-3"><span>Sales Type</span><span>Count</span><span>Total Collected</span></div>';
-      if (types.length) { types.forEach(function (t) { var c = TYC[t.type] || '#E4540C'; var l = TYL[t.type] || t.type; h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + l + '</div><div class="ldt-cell">' + t.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(t.total) + '</div></div>'; }); }
+      if (types.length) { types.forEach(function (t) { var c = TYC[t.type] || '#E4540C'; var l = POS_ORDER_TYPE_LABELS[t.type] || t.type; h += '<div class="ldt-row ldt-3"><div class="ldt-cell" style="display:flex;align-items:center"><span class="type-dot" style="background:' + c + '"></span>' + l + '</div><div class="ldt-cell">' + t.count.toLocaleString('id-ID') + '</div><div class="ldt-cell b">' + fr(t.total) + '</div></div>'; }); }
       else { h += '<div class="ldt-row ldt-3"><div class="ldt-cell dim" style="grid-column:1/-1;text-align:left;padding:16px 0">Belum ada transaksi hari ini</div></div>'; }
       h += '<div class="ldt-row ldt-3 total-row"><div class="ldt-cell b">Total</div><div class="ldt-cell b">' + tyT.toLocaleString('id-ID') + '</div><div class="ldt-cell or">' + fr(tColl) + '</div></div></div></div>';
       h += '<div><div class="lap-section-lbl">Penjualan per Metode Pembayaran</div><div class="lap-data-table"><div class="ldt-head ldt-3"><span>Metode</span><span>Transaksi</span><span>Total</span></div>';
@@ -304,6 +303,7 @@
       return String(value ?? '').replace(/[&<>"']/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]; });
     }
     const THERMAL_REPORT_WIDTH = 32;
+    const POS_ORDER_TYPE_LABELS = { 'dine': 'Dine In', 'take': 'Take Away', 'gofood': 'GoFood', 'grabfood': 'GrabFood', 'shopee': 'ShopeeFood', 'GoFood': 'GoFood', 'GrabFood': 'GrabFood', 'ShopeeFood': 'ShopeeFood', 'dine-in': 'Dine In', 'takeaway': 'Take Away', 'shopeefood': 'ShopeeFood' };
     function laporanThermalRow(label, value) {
       return window.NashtyReceipt.reportRow(label, value, THERMAL_REPORT_WIDTH);
     }
@@ -342,7 +342,7 @@
 
       section('Tipe Order');
       if ((s.types || []).length) (s.types || []).forEach(t => {
-        lines.push(...laporanThermalWrap(TYL[t.type] || t.type || '-'));
+        lines.push(...laporanThermalWrap(POS_ORDER_TYPE_LABELS[t.type] || t.type || '-'));
         row(count(t.count) + ' trx', money(t.total));
       });
       else row('Belum ada transaksi', money(0));
@@ -437,8 +437,8 @@
     }
     async function printLaporan() {
       if (!lastLaporanSummary && typeof renderLaporan === 'function') await renderLaporan();
-      if (!window.printer || typeof window.printer.printText !== 'function') return toast('Modul printer belum tersedia', 'err');
-      await window.printer.printText(laporanText(), 'receipt');
+      if (typeof requestReportPrint !== 'function') return toast('Modul printer belum tersedia', 'err');
+      return requestReportPrint(laporanText());
     }
     function laporanPrintHtml() {
       const s = lastLaporanSummary;
@@ -649,7 +649,7 @@
       if (!tc) {
         tc = document.createElement('div');
         tc.id = 'toast-container';
-        tc.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
+        tc.style.cssText = 'position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:13000;display:flex;flex-direction:column;gap:10px;pointer-events:none;';
         document.body.appendChild(tc);
       }
       const t = document.createElement('div');

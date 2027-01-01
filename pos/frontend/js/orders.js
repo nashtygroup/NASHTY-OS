@@ -187,13 +187,6 @@
       var isDelivery = !!deliveryType;
       var isCash = (id === 'cash');
       var isOpenBill = id === 'openbill';
-      if (isDelivery) {
-        orderType = deliveryType;
-        document.querySelectorAll('.obt').forEach(function (b) { b.classList.remove('act'); });
-        var channelLabel = ({ gofood: 'GoFood', grabfood: 'GrabFood', shopeefood: 'ShopeeFood' })[deliveryType] || 'Delivery';
-        var tableInput = document.getElementById('tbl-no');
-        if (tableInput) tableInput.value = channelLabel;
-      }
 
       var pnl = document.getElementById('payment-note-label');
       var pni = document.getElementById('payment-note-inp');
@@ -408,6 +401,7 @@
         }
 
         document.getElementById('pay-ov')?.remove();
+        clearCart();
         if (isOpenBill) showOpenBillSuccess(grand, isOffline);
         else showSuccess(grand, chg, delivNote, isOffline);
       }

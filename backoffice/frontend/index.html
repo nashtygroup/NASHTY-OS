@@ -34,7 +34,7 @@
       </div>
       <div class="sb-outlet" onclick="toast('Switch outlet')">
         <div>
-          <div class="sb-outlet-name">Galaxy Mall</div>
+          <div class="sb-outlet-name" data-active-outlet-name>Outlet</div>
           <div class="sb-outlet-sub">Outlet aktif</div>
         </div>
         <div class="sb-outlet-ico">⌄</div>
@@ -255,7 +255,7 @@
         </div>
         <div class="tb-right">
           <button class="tb-btn" onclick="toggleDarkMode()"> Dark Mode</button>
-          <button class="tb-btn" onclick="nav('outlets',null)"> Galaxy Mall</button>
+          <button class="tb-btn" data-active-outlet-name onclick="nav('outlets',null)">Outlet</button>
           <div class="tb-profile-wrapper">
             <div class="tb-avatar" id="avatarBtn" onclick="document.getElementById('profileDropdown').classList.toggle('show')">AD</div>
             <div id="profileDropdown" class="profile-dropdown">

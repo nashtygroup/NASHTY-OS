@@ -1,9 +1,8 @@
-const CACHE_NAME = 'nashty-pos-v17-default-dine-in';
+const CACHE_NAME = 'nashty-pos-v21-thermal-printer-final';
 const ASSETS = [
   './',
   './index.html',
   './css/components.css',
-  './css/pos.css',
   './js/utils.js',
   './js/state.js',
   './js/printer.js',
@@ -17,7 +16,7 @@ const ASSETS = [
   '../shared/real-printer.js',
   '../shared/receipt-format.js',
   './manifest.json',
-  '../api-client.js'
+  '../api-client-v2.js'
 ];
 
 self.addEventListener('install', (e) => {
@@ -33,7 +32,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+        keys.filter(k => k.startsWith('nashty-pos-') && k !== CACHE_NAME).map(k => caches.delete(k))
       );
     })
   );
@@ -57,7 +56,7 @@ self.addEventListener('fetch', (e) => {
           });
           return res;
         })
-        .catch(() => caches.match(e.request))
+        .catch(() => caches.match(e.request, { ignoreSearch: true }))
     );
   }
 });

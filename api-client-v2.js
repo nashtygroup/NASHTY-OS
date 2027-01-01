@@ -66,6 +66,16 @@ function normalizeShiftMoney(value) {
   return Math.max(0, numberOrZero(value));
 }
 
+function terminalShiftActiveError(conflict = {}) {
+  const staffName = conflict.staffName || 'kasir sebelumnya';
+  const error = new Error(
+    conflict.message || `Terminal masih memiliki shift aktif atas nama ${staffName}. Ganti ke kasir tersebut dan akhiri shift terlebih dahulu.`
+  );
+  error.code = 'TERMINAL_SHIFT_ACTIVE';
+  error.terminalConflict = conflict;
+  return error;
+}
+
 function normalizeShiftReportForUi(report, shiftSnapshot = {}) {
   return {
     ...shiftSnapshot,
@@ -222,7 +232,19 @@ function dashboardChartRange(url) {
   };
 }
 
-function normalizeCloudOrder(order) {
+function cloudOrderCashierName(order, staffNames = new Map()) {
+  const staffId = order.staff_id || order.staffId || order.user_id || order.userId;
+  const activeUser = API.session?.user;
+  return order.cashier_name
+    || order.cashierName
+    || order.staff_name
+    || order.staffName
+    || staffNames.get(staffId)
+    || (staffId && activeUser?.id === staffId ? activeUser.name : '')
+    || 'Kasir';
+}
+
+function normalizeCloudOrder(order, staffNames = new Map()) {
   const payments = Array.isArray(order.payments) ? order.payments : [];
   const payment = payments[0] || {};
   return {
@@ -230,7 +252,7 @@ function normalizeCloudOrder(order) {
     order_number: order.order_number || '#0000',
     order_type: normalizeOrderType(order.order_type),
     created_at: isoOrNow(order.created_at),
-    cashier_name: order.cashier_name || order.staff_name || 'System',
+    cashier_name: cloudOrderCashierName(order, staffNames),
     payment_method: normalizePaymentLabel(order.payment_method) || normalizePaymentLabel(payment.method) || 'Belum dibayar',
     subtotal: numberOrZero(order.subtotal),
     discount: numberOrZero(order.discount),
@@ -289,8 +311,22 @@ function applyCloudOutletFeeSettings(settings, outlet) {
   };
 }
 
+async function normalizeCloudOrders(orders) {
+  const rows = Array.isArray(orders) ? orders : [];
+  const staffIds = [...new Set(rows.map((order) => order.staff_id || order.staffId || order.user_id || order.userId).filter(Boolean))];
+  let staffNames = new Map();
+
+  if (staffIds.length) {
+    const { data, error } = await CLOUD.client.from('staff_profiles').select('id,name').in('id', staffIds);
+    if (error) console.warn('Gagal memuat nama kasir untuk riwayat POS:', error);
+    else staffNames = new Map((data || []).map((staff) => [staff.id, staff.name]));
+  }
+
+  return rows.map((order) => normalizeCloudOrder(order, staffNames));
+}
+
 async function cloudDashboard(url) {
-  let query = CLOUD.client.from('orders').select('id,total,subtotal,discount,order_type,order_status,created_at,order_items(product_id,product_name,quantity,unit_price)');
+  let query = CLOUD.client.from('orders').select('id,total,subtotal,discount,order_type,order_status,created_at,order_items(product_id,product_name,quantity,unit_price,unit_cost)');
   const range = cloudDateRange(url);
   if (range?.from) query = query.gte('created_at', range.from);
   if (range?.to) query = query.lte('created_at', range.to);
@@ -313,7 +349,7 @@ async function cloudDashboard(url) {
       const key = item.product_name || 'Item';
       const qty = numberOrZero(item.quantity);
       const unitPrice = numberOrZero(item.unit_price);
-      const unitCost = costByProduct.get(item.product_id) || Math.round(unitPrice * 0.45);
+      const unitCost = numberOrZero(item.unit_cost) || costByProduct.get(item.product_id) || Math.round(unitPrice * 0.45);
       totalCogs += unitCost * qty;
       const row = top.get(key) || { product_name: key, name: key, total_qty: 0, total_sales: 0 };
       row.total_qty += qty;
@@ -486,7 +522,7 @@ async function cloudRecentOrders(url) {
   if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
   const { data, error } = await query;
   if (error) throw error;
-  const orders = (data || []).map(normalizeCloudOrder);
+  const orders = await normalizeCloudOrders(data || []);
   return { success: true, orders, data: orders };
 }
 
@@ -613,7 +649,7 @@ function cloudDateRange(url) {
 async function cloudReportOrders(url) {
   const range = cloudDateRange(url);
   let query = CLOUD.client.from('orders')
-    .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,kds_auto_completed,payments(method,amount,change_amount),order_items(product_id,product_name,quantity,unit_price,subtotal,created_at,updated_at,kitchen_status,kds_auto_completed)')
+    .select('id,total,subtotal,discount,tax,service_charge,order_type,order_status,payment_status,created_at,staff_id,kds_auto_completed,payments(method,amount,change_amount),order_items(product_id,product_name,quantity,unit_price,unit_cost,subtotal,created_at,updated_at,kitchen_status,kds_auto_completed)')
     .is('deleted_at', null);
   if (range?.from) query = query.gte('created_at', range.from);
   if (range?.to) query = query.lte('created_at', range.to);
@@ -696,9 +732,11 @@ async function cloudReportProducts(url) {
     const meta = productMeta.get(item.product_id) || {};
     const qty = numberOrZero(item.quantity);
     const revenue = qty * numberOrZero(item.unit_price);
-    const unitCost = costByProduct.get(item.product_id) || Math.round(numberOrZero(item.unit_price) * 0.45);
-    const row = rows.get(key) || { product_name: item.product_name || meta.name || 'Item', category_name: categoryNames.get(meta.category_id) || 'Uncategorized', total_qty: 0, total_revenue: 0, unit_cost: unitCost };
-    row.total_qty += qty; row.total_revenue += revenue; row.avg_price = row.total_qty ? row.total_revenue / row.total_qty : 0;
+    const unitCost = numberOrZero(item.unit_cost) || costByProduct.get(item.product_id) || Math.round(numberOrZero(item.unit_price) * 0.45);
+    const row = rows.get(key) || { product_name: item.product_name || meta.name || 'Item', category_name: categoryNames.get(meta.category_id) || 'Uncategorized', total_qty: 0, total_revenue: 0, total_cost: 0, unit_cost: unitCost };
+    row.total_qty += qty; row.total_revenue += revenue; row.total_cost += unitCost * qty;
+    row.avg_price = row.total_qty ? row.total_revenue / row.total_qty : 0;
+    row.unit_cost = row.total_qty ? row.total_cost / row.total_qty : unitCost;
     rows.set(key, row);
   }
   return { success: true, data: { products: [...rows.values()].sort((a, b) => b.total_revenue - a.total_revenue) } };
@@ -1225,6 +1263,8 @@ const API = {
         ]);
         const failure = [categoriesResult, productsResult, groupsResult, optionsResult, linksResult].find((result) => result.error);
         if (failure) throw failure.error;
+        const activeCategoryIds = new Set((categoriesResult.data || []).map((category) => category.id));
+        const activeProducts = (productsResult.data || []).filter((product) => activeCategoryIds.has(product.category_id));
         const optionsByGroup = new Map();
         for (const option of optionsResult.data || []) {
           if (!optionsByGroup.has(option.group_id)) optionsByGroup.set(option.group_id, []);
@@ -1241,7 +1281,7 @@ const API = {
         }
         return { success: true, data: {
           categories: categoriesResult.data || [],
-          items: (productsResult.data || []).map((product) => ({ ...product, price: product.unit_price,
+          items: activeProducts.map((product) => ({ ...product, price: product.unit_price,
             category_name: (categoriesResult.data || []).find((category) => category.id === product.category_id)?.name,
             status: product.is_sold_out ? 'sold_out' : product.status,
             modifier_groups: groupsByProduct.get(product.id) || [],
@@ -1633,7 +1673,7 @@ const API = {
         const offset = Number(filters.offset) || 0;
         const { data, error } = await query.range(offset, offset + limit - 1);
         if (error) throw error;
-        return { success: true, orders: (data || []).map(normalizeCloudOrder) };
+        return { success: true, orders: await normalizeCloudOrders(data || []) };
       }
       
       const params = new URLSearchParams({
@@ -1656,7 +1696,7 @@ const API = {
         if (API.session.outletId) query = query.eq('outlet_id', API.session.outletId);
         const { data, error } = await query;
         if (error) throw error;
-        return { success: true, orders: (data || []).map(normalizeCloudOrder) };
+        return { success: true, orders: await normalizeCloudOrders(data || []) };
       }
       return API.request(`/orders/shift/${shiftId}`);
     },
@@ -1669,7 +1709,7 @@ const API = {
         const { data, error } = await query;
         if (error) throw error;
         if (!data) throw new Error('Order not found');
-        return { success: true, order: normalizeCloudOrder(data) };
+        return { success: true, order: (await normalizeCloudOrders([data]))[0] };
       }
       return API.request(`/orders/${id}`);
     },
@@ -1767,7 +1807,22 @@ const API = {
 
         return data;
       } catch (err) {
-        if (err.message && err.message.includes('already has an open shift')) {
+        if (CLOUD && /shifts_one_open_per_terminal/i.test(err?.message || '')) {
+          try {
+            const activeRes = await API.shifts.getActive();
+            if (activeRes.shift) {
+              return { success: true, shift: activeRes.shift, autoResumed: true };
+            }
+            if (activeRes.terminalConflict) {
+              throw terminalShiftActiveError(activeRes.terminalConflict);
+            }
+          } catch (activeError) {
+            if (activeError?.code === 'TERMINAL_SHIFT_ACTIVE') throw activeError;
+            console.error('Failed to load the terminal shift after an open-shift conflict:', activeError);
+          }
+          throw terminalShiftActiveError();
+        }
+        if (!CLOUD && err.message && err.message.includes('already has an open shift')) {
           console.warn('API Start caught open shift error, auto-fetching active shift...');
           const activeRes = await API.request(`/shifts/active?userId=${API.session.user.id}&_t=${Date.now()}`);
           if (activeRes.shift) {
@@ -1845,13 +1900,63 @@ const API = {
       if (!API.session.user) throw new Error('No user in session');
       
       const data = CLOUD ? await (async () => {
-        const { data: shift, error } = await CLOUD.client.from('shifts').select('*')
-          .eq('staff_id', API.session.user.id)
+        const { data: terminal, error: terminalError } = await CLOUD.client
+          .from('terminal_devices').select('id,name')
           .eq('outlet_id', API.session.outletId)
-          .eq('status', 'open')
           .maybeSingle();
-        if (error) throw error;
-        return { success: true, shift };
+        if (terminalError) throw terminalError;
+        if (!terminal) throw new Error('Terminal POS aktif tidak ditemukan');
+
+        const [terminalShiftResult, staffShiftResult] = await Promise.all([
+          CLOUD.client.from('shifts').select('*')
+            .eq('terminal_device_id', terminal.id)
+            .eq('outlet_id', API.session.outletId)
+            .eq('status', 'open')
+            .maybeSingle(),
+          CLOUD.client.from('shifts').select('*')
+            .eq('staff_id', API.session.user.id)
+            .eq('outlet_id', API.session.outletId)
+            .eq('status', 'open')
+            .maybeSingle(),
+        ]);
+        if (terminalShiftResult.error) throw terminalShiftResult.error;
+        if (staffShiftResult.error) throw staffShiftResult.error;
+
+        const shift = terminalShiftResult.data;
+        if (shift && shift.staff_id !== API.session.user.id) {
+          const { data: shiftStaff } = await CLOUD.client.from('staff_profiles').select('name')
+            .eq('id', shift.staff_id)
+            .maybeSingle();
+          const staffName = shiftStaff?.name || 'kasir sebelumnya';
+          return {
+            success: true,
+            shift: null,
+            terminalConflict: {
+              shiftId: shift.id,
+              staffId: shift.staff_id,
+              staffName,
+              terminalName: terminal.name,
+              message: `Shift kasir ${staffName} masih aktif di terminal ini. Ganti ke kasir tersebut dan akhiri shift terlebih dahulu.`,
+            },
+          };
+        }
+
+        const staffShift = staffShiftResult.data;
+        if (!shift && staffShift?.terminal_device_id) {
+          return {
+            success: true,
+            shift: null,
+            terminalConflict: {
+              shiftId: staffShift.id,
+              staffId: staffShift.staff_id,
+              staffName: API.session.user.name || 'kasir ini',
+              terminalName: terminal.name,
+              message: `Kasir ${API.session.user.name || 'ini'} masih memiliki shift aktif di terminal lain. Akhiri shift tersebut terlebih dahulu.`,
+            },
+          };
+        }
+
+        return { success: true, shift: shift || staffShift || null };
       })() : await API.request(`/shifts/active?userId=${API.session.user.id}&_t=${Date.now()}`);
       
       if (data.shift) {

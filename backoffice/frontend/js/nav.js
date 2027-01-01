@@ -15,6 +15,33 @@ const PAGES={};
 PAGE_TITLES['pos-void-pin'] = 'POS - PIN Void';
 let curPage='dashboard';
 
+function readActiveOutlet() {
+ try {
+   return JSON.parse(localStorage.getItem('nashty_outlet') || 'null');
+ } catch (_) {
+   return null;
+ }
+}
+
+function syncActiveOutletDisplay(outlets = []) {
+ const storedOutlet = readActiveOutlet();
+ const sessionOutletId = typeof API !== 'undefined' ? API.session?.outletId : null;
+ const activeOutletId = sessionOutletId || storedOutlet?.id || storedOutlet?.outlet_id;
+ const activeOutlet = outlets.find(outlet => String(outlet.id) === String(activeOutletId)) || storedOutlet;
+ const activeOutletName = String(activeOutlet?.name || '').trim() || 'Outlet';
+
+ document.querySelectorAll('[data-active-outlet-name]').forEach(element => {
+   element.textContent = activeOutletName;
+ });
+
+ if (activeOutlet && storedOutlet && String(activeOutletId) === String(storedOutlet.id || storedOutlet.outlet_id)) {
+   localStorage.setItem('nashty_outlet', JSON.stringify({ ...storedOutlet, name: activeOutletName }));
+ }
+}
+
+window.syncActiveOutletDisplay = syncActiveOutletDisplay;
+syncActiveOutletDisplay();
+
 async function nav(page,el){
  curPage=page;
  window.currentPage=page; // For auto-refresh modules
