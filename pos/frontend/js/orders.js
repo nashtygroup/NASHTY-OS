@@ -5,7 +5,6 @@
       return ({ gofood: 'gofood', grabfood: 'grabfood', shopee: 'shopeefood' })[method] || '';
     }
     const PAYMENT_CARD_SVG = color => '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>';
-    const escapePaymentName = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     // Active methods from Backoffice, drawn with the POS icons where one exists.
     function activePaymentMethods(baseMethods, configuredMethods) {
       const baseById = new Map(baseMethods.map(pm => [pm.id, pm]));
@@ -15,7 +14,7 @@
           const base = baseById.get(pm.posId);
           if (base) return { ...base, label: pm.name };
           if (pm.builtin) return null;
-          return { id: pm.posId, label: escapePaymentName(pm.name), color: pm.color, svg: PAYMENT_CARD_SVG(pm.color) };
+          return { id: pm.posId, label: escHtml(pm.name), color: pm.color, svg: PAYMENT_CARD_SVG(pm.color) };
         })
         .filter(Boolean);
     }
@@ -89,9 +88,9 @@
         var mods = it.selectedOpts ? Object.values(it.selectedOpts).flat() : [];
         if (it.addonNames) mods = mods.concat(it.addonNames.split(', ').map(function (a) { return '+' + a; }));
         if (it.note) mods.push(it.note);
-        var modsStr = mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + mods.join(' · ') + '</div>' : '';
+        var modsStr = mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + escHtml(mods.join(' · ')) + '</div>' : '';
         sumItemsHtml += '<div class="sum-item">'
-          + '<div><div class="sum-item-n">' + it.n + '</div>'
+          + '<div><div class="sum-item-n">' + escHtml(it.n) + '</div>'
           + modsStr
           + '<div class="sum-item-q">' + it.qty + '&times; ' + fr(it.p) + '</div></div>'
           + '<div class="sum-item-p">' + fr(it.p * it.qty) + '</div></div>';

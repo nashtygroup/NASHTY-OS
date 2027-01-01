@@ -62,8 +62,8 @@
           + ((hasOpts || hasAddons) ? '<div class="mc-opts-b">' + OPTS_SVG + ' Opsi</div>' : '')
           + '</div>')
           + '<div class="mc-body">'
-          + '<div class="mc-name">' + m.n + '</div>'
-          + (textOnly ? '' : '<div class="mc-desc">' + (m.d || '') + '</div>')
+          + '<div class="mc-name">' + escHtml(m.n) + '</div>'
+          + (textOnly ? '' : '<div class="mc-desc">' + escHtml(m.d) + '</div>')
           + '<div class="mc-footer">'
           + '<div class="' + (isAddon ? 'mc-price-pu' : 'mc-price') + '" id="mc-price-' + m.id + '">' + fr(m.p) + '</div>'
           + (textOnly && qty > 0 ? '<div class="mc-qty-b" style="position:static">' + qty + '</div>' : '')

@@ -73,8 +73,8 @@
                 font-weight: 700;
                 color: white;
                 margin-bottom: 8px;
-              ">${staff.name[0]}</div>
-              <div style="font-size: 16px; font-weight: 600; color: #1a1a1a;">${staff.name}</div>
+              ">${escHtml(staff.name[0])}</div>
+              <div style="font-size: 16px; font-weight: 600; color: #1a1a1a;">${escHtml(staff.name)}</div>
               <div style="font-size: 12px; color: #666; text-transform: capitalize;">${staff.role}</div>
             </button>
           `).join('')}

@@ -36,7 +36,7 @@ PAGES['kds-time'] = async () => {
       <tbody>
         ${categories.map(c => `
         <tr>
-          <td class="bold">${c.name}</td>
+          <td class="bold">${escHtml(c.name)}</td>
           <td>${c.productCount.toLocaleString('id-ID')}</td>
           <td class="mono">${c.avgPrepToday ? c.avgPrepToday.toFixed(1) + ' mnt' : '—'}</td>
           <td>${c.totalItemsToday.toLocaleString('id-ID')}</td>
@@ -130,7 +130,7 @@ PAGES['kds-time'] = async () => {
       <tbody>
       ${categories.length === 0 ? '<tr><td colspan="6" style="text-align:center">Belum ada kategori</td></tr>' : categories.map(c => `
       <tr>
-        <td class="bold">${c.name}</td>
+        <td class="bold">${escHtml(c.name)}</td>
         <td><span class="badge badge-blue">${c.avgTime} menit</span></td>
         <td><span class="badge badge-green">0 – ${Math.round(c.avgTime * 0.8)} mnt</span></td>
         <td><span class="badge badge-yellow">${Math.round(c.avgTime * 0.8)} – ${c.avgTime} mnt</span></td>
@@ -260,7 +260,7 @@ PAGES['kds-analytics'] = async () => {
       ${a.fastestProducts.length === 0 ? '<tr><td colspan="5" style="text-align:center">Belum ada data</td></tr>' : a.fastestProducts.map((p, i) => `
       <tr>
         <td><span class="badge badge-green">${i+1}</span></td>
-        <td class="bold">${p.name}</td>
+        <td class="bold">${escHtml(p.name)}</td>
         <td class="mono">${formatTime(p.avg_prep_minutes * 60)}</td>
         <td class="mono">${p.production_time || 0} mnt</td>
         <td>${p.orders_count}</td>
@@ -276,7 +276,7 @@ PAGES['kds-analytics'] = async () => {
       ${a.slowestProducts.length === 0 ? '<tr><td colspan="5" style="text-align:center">Belum ada data</td></tr>' : a.slowestProducts.map((p, i) => `
       <tr>
         <td><span class="badge badge-red">${i+1}</span></td>
-        <td class="bold">${p.name}</td>
+        <td class="bold">${escHtml(p.name)}</td>
         <td class="mono">${formatTime(p.avg_prep_minutes * 60)}</td>
         <td class="mono">${p.production_time || 0} mnt</td>
         <td>${p.orders_count}</td>

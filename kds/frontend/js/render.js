@@ -151,15 +151,15 @@ function buildCard(o){
 
   // Items HTML
   let itemsHtml = o.items.map(it=>{
-    const modsHtml = it.mods.map(m=>`<span class="oc-mod">${m}</span>`).join('');
-    const addonsHtml = it.addons.map(a=>`<span class="oc-mod addon">${a}</span>`).join('');
+    const modsHtml = it.mods.map(m=>`<span class="oc-mod">${escHtml(m)}</span>`).join('');
+    const addonsHtml = it.addons.map(a=>`<span class="oc-mod addon">${escHtml(a)}</span>`).join('');
     const noteHtml = it.note
-      ? `<div class="oc-note"><span class="oc-note-ico">⚠</span><span class="oc-note-txt">${it.note}</span></div>`
+      ? `<div class="oc-note"><span class="oc-note-ico">⚠</span><span class="oc-note-txt">${escHtml(it.note)}</span></div>`
       : '';
     return `<div class="oc-item">
       <div class="oc-qty">${it.qty}</div>
       <div class="oc-item-info">
-        <div class="oc-item-name">${it.n}</div>
+        <div class="oc-item-name">${escHtml(it.n)}</div>
         ${(modsHtml||addonsHtml) ? `<div class="oc-mods">${modsHtml}${addonsHtml}</div>` : ''}
         ${noteHtml}
       </div>
@@ -170,7 +170,7 @@ function buildCard(o){
   const workflowStep = CFG.workflow[1] || { name: 'Preparing', color: '#F59E0B' };
   const swipeHtml = `<div class="swipe-wrap">
     <div class="oc-swipe-meta">
-      <span class="oc-cashier">Kasir: ${o.cashier}</span>
+      <span class="oc-cashier">Kasir: ${escHtml(o.cashier)}</span>
       <span class="oc-workflow-chip" style="background:${workflowStep.color}">${workflowStep.name}</span>
     </div>
     <div class="swipe-track" id="swipe-${o.id}">
@@ -188,7 +188,7 @@ function buildCard(o){
       <div class="oc-head-left">
         <div class="oc-no">${o.no}</div>
         <div class="oc-meta">
-          <span class="oc-table">${o.table}</span>
+          <span class="oc-table">${escHtml(o.table)}</span>
           <span class="oc-type type-${typeCss}">${typeLabel}</span>
         </div>
       </div>

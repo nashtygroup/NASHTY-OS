@@ -3,6 +3,8 @@
 // 
 // encodeURIComponent leaves ' ( ) * ! alone, and ' ends the string in onclick="fn('...')".
 function encArg(value){return encodeURIComponent(value??'').replace(/['()*!]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase())}
+// For any stored text placed into page markup or an input's value="...".
+function escHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
 function fr(n){return 'Rp '+(n||0).toLocaleString('id-ID')}
 
 function ico(name){
@@ -22,7 +24,7 @@ function toast(msg,type='ok'){
  const t=document.createElement('div');
  t.className='toast';
  const icons={ok:'',err:'',info:'ℹ'};
- t.innerHTML=(icons[type]||'')+' '+msg;
+ t.textContent=(icons[type]||'')+' '+msg;
  document.getElementById('toast-container').appendChild(t);
  setTimeout(()=>t.remove(),3000);
 }

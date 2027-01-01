@@ -86,26 +86,26 @@
         const noted = item.note && item.note.length > 0;
         d.innerHTML = `
       <div class="ci-info">
-        <div class="ci-name">${item.n}</div>
-        ${opts ? `<div class="ci-opts">${opts}</div>` : ''}
-        ${addonStr ? `<div class="ci-opts" style="color:var(--gn)">+${addonStr}</div>` : ''}
-        ${noted ? `<div class="ci-note-tag">${item.note}</div>` : ''}
+        <div class="ci-name">${escHtml(item.n)}</div>
+        ${opts ? `<div class="ci-opts">${escHtml(opts)}</div>` : ''}
+        ${addonStr ? `<div class="ci-opts" style="color:var(--gn)">+${escHtml(addonStr)}</div>` : ''}
+        ${noted ? `<div class="ci-note-tag">${escHtml(item.note)}</div>` : ''}
         <div class="ci-unitp">${fr(item.p)}</div>
         <div class="ci-totalp">${fr(item.p * item.qty)}</div>
       </div>
       <div class="ci-right">
         <div class="ci-qty">
-          <div class="qb mi" onclick="chgQty('${item.cartKey}',-1)">
+          <div class="qb mi" onclick="chgQty(decodeURIComponent('${encArg(item.cartKey)}'),-1)">
             ${item.qty === 1
             ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
             : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'}
           </div>
           <span class="qnum">${item.qty}</span>
-          <div class="qb pl" onclick="chgQty('${item.cartKey}',1)">
+          <div class="qb pl" onclick="chgQty(decodeURIComponent('${encArg(item.cartKey)}'),1)">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </div>
         </div>
-        <div class="ci-pencil${noted ? ' noted' : ''}" onclick="showItemNote('${item.cartKey}')">
+        <div class="ci-pencil${noted ? ' noted' : ''}" onclick="showItemNote(decodeURIComponent('${encArg(item.cartKey)}'))">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         </div>
       </div>`;
@@ -133,7 +133,7 @@
     function showItemNote(cartKey) {
       const item = cart.find(i => i.cartKey === cartKey); if (!item) return;
       const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-inote';
-      ov.innerHTML = `<div class="mo" style="width:340px"><div class="mo-h"><div class="mo-t">Catatan: ${item.n}</div><div class="mo-x" onclick="document.getElementById('mo-inote').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><textarea id="inote-v" style="width:100%;background:var(--sf2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px;font-size:14px;color:var(--txt);outline:none;font-family:var(--fn);resize:none;min-height:80px;transition:border .15s" placeholder="Contoh: tanpa bawang, extra sambal..." onfocus="this.style.borderColor='var(--or)'" onblur="this.style.borderColor='var(--brd)'">${item.note || ''}</textarea><button onclick="saveItemNote('${cartKey}')" style="width:100%;margin-top:10px;padding:12px;border-radius:10px;border:none;background:var(--or);color:#fff;font-size:14px;font-weight:700;cursor:pointer">Simpan Catatan</button></div></div>`;
+      ov.innerHTML = `<div class="mo" style="width:340px"><div class="mo-h"><div class="mo-t">Catatan: ${escHtml(item.n)}</div><div class="mo-x" onclick="document.getElementById('mo-inote').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><textarea id="inote-v" style="width:100%;background:var(--sf2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px;font-size:14px;color:var(--txt);outline:none;font-family:var(--fn);resize:none;min-height:80px;transition:border .15s" placeholder="Contoh: tanpa bawang, extra sambal..." onfocus="this.style.borderColor='var(--or)'" onblur="this.style.borderColor='var(--brd)'">${escHtml(item.note || '')}</textarea><button onclick="saveItemNote(decodeURIComponent('${encArg(cartKey)}'))" style="width:100%;margin-top:10px;padding:12px;border-radius:10px;border:none;background:var(--or);color:#fff;font-size:14px;font-weight:700;cursor:pointer">Simpan Catatan</button></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
       document.body.appendChild(ov);
       setTimeout(() => document.getElementById('inote-v')?.focus(), 100);

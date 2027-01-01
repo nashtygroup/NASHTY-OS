@@ -22,8 +22,8 @@ PAGES.outlets = async () => {
  <div class="card">
  <div class="card-h">
  <div>
- <div class="card-t">${o.name}</div>
- <div class="card-sub">${o.address || '—'}</div>
+ <div class="card-t">${escHtml(o.name)}</div>
+ <div class="card-sub">${escHtml(o.address || '—')}</div>
  </div>
  <span class="badge ${o.status==='active'?'badge-green':o.status==='maintenance'?'badge-yellow':'badge-red'}">${o.status}</span>
  </div>
@@ -66,9 +66,9 @@ window.openOutletModal = function(id = null) {
         <button class="btn-icon" onclick="document.getElementById('mod-outlet').remove()">${ico('close')}</button>
       </div>
       <div class="modal-b" style="display:flex;flex-direction:column;gap:12px">
-        <div class="fld"><label>Nama Outlet</label><input type="text" id="o-name" value="${o?.name || ''}"></div>
-        <div class="fld"><label>Alamat</label><input type="text" id="o-address" value="${o?.address || ''}"></div>
-        <div class="fld"><label>Telepon</label><input type="text" id="o-phone" value="${o?.phone || ''}"></div>
+        <div class="fld"><label>Nama Outlet</label><input type="text" id="o-name" value="${escHtml(o?.name || '')}"></div>
+        <div class="fld"><label>Alamat</label><input type="text" id="o-address" value="${escHtml(o?.address || '')}"></div>
+        <div class="fld"><label>Telepon</label><input type="text" id="o-phone" value="${escHtml(o?.phone || '')}"></div>
       </div>
       <div class="modal-foot">
         <button class="btn" onclick="document.getElementById('mod-outlet').remove()">Batal</button>

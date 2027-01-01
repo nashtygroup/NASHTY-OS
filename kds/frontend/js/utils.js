@@ -4,6 +4,9 @@
 
 function pad(n){ return String(n).padStart(2,'0'); }
 
+// For any stored text placed into page markup.
+function escHtml(value){return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c])}
+
 function getElapsed(ts){ return Math.floor((Date.now()-ts)/1000); }
 
 function fmtTimer(sec){

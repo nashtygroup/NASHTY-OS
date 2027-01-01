@@ -15,6 +15,7 @@ const ASSETS = [
   './js/history.js',
   '../shared/real-printer.js',
   '../shared/receipt-format.js',
+  '../shared/payment-methods.js',
   './manifest.json',
   '../api-client-v2.js'
 ];

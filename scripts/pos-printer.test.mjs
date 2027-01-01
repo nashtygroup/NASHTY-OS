@@ -8,7 +8,10 @@ const source = await readFile(new URL('../pos/frontend/js/printer.js', import.me
 const deployedFormatterSource = await readFile(new URL('../deploy-customer-analytics/shared/receipt-format.js', import.meta.url), 'utf8');
 const deployedPrinterSource = await readFile(new URL('../deploy-customer-analytics/pos/js/printer.js', import.meta.url), 'utf8');
 const ordersSource = await readFile(new URL('../pos/frontend/js/orders.js', import.meta.url), 'utf8');
-const backofficePosSource = await readFile(new URL('../backoffice/frontend/js/pages/pos.js', import.meta.url), 'utf8');
+const backofficeUtils = await readFile(new URL('../backoffice/frontend/js/utils.js', import.meta.url), 'utf8');
+// The page relies on the shared helper that index.html loads first.
+const backofficePosSource = backofficeUtils.match(/^function escHtml.*$/m)[0] + '\n'
+  + await readFile(new URL('../backoffice/frontend/js/pages/pos.js', import.meta.url), 'utf8');
 
 function loadPrinter() {
   return loadPrinterContext().window.printer;

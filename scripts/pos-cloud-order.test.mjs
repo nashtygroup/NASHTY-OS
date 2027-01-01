@@ -91,7 +91,7 @@ test('POS member checkout sends CRM-compatible customer fields', () => {
 test('POS history detail shows member identity for member orders', () => {
   assert.match(source, /memberId: o\.member_id \|\| o\.memberId \|\| null/);
   assert.match(source, /member: o\.member \|\| o\.member_name \|\| \(\(o\.member_id \|\| o\.memberId\) \? \(o\.customer_name \|\| o\.customerName \|\| 'Member'\) : null\)/);
-  assert.match(source, /<div class="hd-rl">Member<\/div><div class="hd-rv">\$\{h\.member\}/);
+  assert.match(source, /<div class="hd-rl">Member<\/div><div class="hd-rv">\$\{escHtml\(h\.member\)\}/);
 });
 
 test('POS member search reads tenant scoped Supabase members instead of mock members', () => {

@@ -206,7 +206,7 @@
       items.forEach(h => {
         const d = document.createElement('div');
         d.className = 'hcard' + (selTxn && selTxn.id === h.id ? ' active' : '') + (h.status === 'voided' || h.status === 'cancelled' ? ' voided' : '');
-        d.innerHTML = `<div class="hc-top"><div class="hc-no">${h.no}</div><div class="hc-st ${isOpenBillTxn(h) ? 'open_bill' : h.status}">${isOpenBillTxn(h) ? 'OPEN BILL' : h.status === 'done' ? 'SELESAI' : h.status === 'voided' || h.status === 'cancelled' ? 'VOID' : 'TERBUKA'}</div></div><div class="hc-meta"><span>${h.date} ${h.time} WIB</span><span>${historyOrderTypeLabel(h)}</span>${h.guestCount ? `<span>${h.guestCount} tamu</span>` : ''}<span>${h.cashier}</span><span>${h.method}</span></div><div class="hc-total">${fr(h.total)}</div>`;
+        d.innerHTML = `<div class="hc-top"><div class="hc-no">${h.no}</div><div class="hc-st ${isOpenBillTxn(h) ? 'open_bill' : h.status}">${isOpenBillTxn(h) ? 'OPEN BILL' : h.status === 'done' ? 'SELESAI' : h.status === 'voided' || h.status === 'cancelled' ? 'VOID' : 'TERBUKA'}</div></div><div class="hc-meta"><span>${h.date} ${h.time} WIB</span><span>${historyOrderTypeLabel(h)}</span>${h.guestCount ? `<span>${h.guestCount} tamu</span>` : ''}<span>${escHtml(h.cashier)}</span><span>${escHtml(h.method)}</span></div><div class="hc-total">${fr(h.total)}</div>`;
         d.onclick = () => selHist(h); el.appendChild(d);
       });
 
@@ -259,7 +259,7 @@
       const rcfg = receiptCfg();
       selTxn = h; renderHistUI();
       document.getElementById('hd-no').textContent = h.no;
-      document.getElementById('hd-meta').innerHTML = `<span>${h.date} ${h.time} WIB</span><span>${historyOrderTypeLabel(h)}</span>${h.guestCount ? `<span>${h.guestCount} tamu</span>` : ''}<span>Kasir: ${h.cashier}</span>${h.member ? `<span>Member: ${h.member}</span>` : ''}`;
+      document.getElementById('hd-meta').innerHTML = `<span>${h.date} ${h.time} WIB</span><span>${historyOrderTypeLabel(h)}</span>${h.guestCount ? `<span>${h.guestCount} tamu</span>` : ''}<span>Kasir: ${escHtml(h.cashier)}</span>${h.member ? `<span>Member: ${escHtml(h.member)}</span>` : ''}`;
       document.getElementById('hd-acts').style.display = 'flex';
       document.getElementById('btn-void-o').classList.toggle('off', h.status === 'voided');
       const settleBtn = document.getElementById('btn-settle-open-bill');
@@ -270,10 +270,10 @@
       const paymentDeduction = historyPaymentDeduction(h);
       document.getElementById('hd-body').innerHTML = `
     ${isOpenBillTxn(h) ? `<div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.24);border-radius:10px;padding:10px 13px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l4 4v16H4V2h4z"/><path d="M16 2v5h5"/></svg><div><div style="font-size:13px;font-weight:800;color:#F59E0B">Open Bill belum lunas</div><div style="font-size:11px;color:var(--txt3);margin-top:1px">Shift tidak bisa ditutup sampai tagihan ini dibayar.</div></div></div>` : ''}
-    ${h.status === 'voided' ? `<div style="background:var(--rdL);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:10px 13px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rd)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><div><div style="font-size:13px;font-weight:700;color:var(--rd)">Order di-VOID</div><div style="font-size:11px;color:var(--txt3);margin-top:1px">Oleh: ${h.voidBy} - ${h.voidReason}</div></div></div>` : ''}
+    ${h.status === 'voided' ? `<div style="background:var(--rdL);border:1px solid rgba(239,68,68,.2);border-radius:10px;padding:10px 13px;margin-bottom:12px;display:flex;align-items:center;gap:10px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--rd)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg><div><div style="font-size:13px;font-weight:700;color:var(--rd)">Order di-VOID</div><div style="font-size:11px;color:var(--txt3);margin-top:1px">Oleh: ${escHtml(h.voidBy)} - ${escHtml(h.voidReason)}</div></div></div>` : ''}
     <div class="hd-sec"><div class="hd-sec-h"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> Detail Pesanan</div>
-    ${h.member ? `<div class="hd-row"><div class="hd-rl">Member</div><div class="hd-rv">${h.member}${h.customerPhone ? ` - ${h.customerPhone}` : ''}</div></div>` : ''}
-    ${h.items.map(it => { const m = MENU.find(x => x.id === it.id) || { ico: 'rice', cat: 'main' }; const clr = icoColor(m.cat); return `<div class="hd-item"><div style="width:34px;height:34px;border-radius:8px;background:var(--sf2);display:flex;align-items:center;justify-content:center;flex-shrink:0"><div style="width:18px;height:18px">${ico(m.ico, clr)}</div></div><div style="flex:1;min-width:0"><div class="hd-iname">${it.n}</div>${it.mods && it.mods.length ? `<div class="hd-imod">${it.mods.join(', ')}</div>` : ''}<div class="hd-iqty">${it.qty}x ${fr(it.p)}</div></div><div class="hd-iprice">${fr(it.qty * it.p)}</div></div>`; }).join('')}
+    ${h.member ? `<div class="hd-row"><div class="hd-rl">Member</div><div class="hd-rv">${escHtml(h.member)}${h.customerPhone ? ` - ${escHtml(h.customerPhone)}` : ''}</div></div>` : ''}
+    ${h.items.map(it => { const m = MENU.find(x => x.id === it.id) || { ico: 'rice', cat: 'main' }; const clr = icoColor(m.cat); return `<div class="hd-item"><div style="width:34px;height:34px;border-radius:8px;background:var(--sf2);display:flex;align-items:center;justify-content:center;flex-shrink:0"><div style="width:18px;height:18px">${ico(m.ico, clr)}</div></div><div style="flex:1;min-width:0"><div class="hd-iname">${escHtml(it.n)}</div>${it.mods && it.mods.length ? `<div class="hd-imod">${escHtml(it.mods.join(', '))}</div>` : ''}<div class="hd-iqty">${it.qty}x ${fr(it.p)}</div></div><div class="hd-iprice">${fr(it.qty * it.p)}</div></div>`; }).join('')}
     </div>
     <div class="hd-sec"><div class="hd-sec-h"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg> Rincian Tagihan</div>
     <div class="hd-row"><div class="hd-rl">Subtotal</div><div class="hd-rv">${fr(h.sub)}</div></div>
@@ -282,7 +282,7 @@
     ${Number(h.svc || 0) > 0 ? `<div class="hd-row"><div class="hd-rl">${serviceLabel}</div><div class="hd-rv">${fr(h.svc)}</div></div>` : ''}
     <div class="hd-row" style="background:var(--orM)"><div class="hd-rl" style="font-size:13.5px;font-weight:800;color:var(--txt)">Total</div><div class="hd-rv or" style="font-size:15px">${fr(h.total)}</div></div>
     ${paymentDeduction ? `<div class="hd-row"><div class="hd-rl">Potongan Platform (${paymentDeduction.label})</div><div class="hd-rv gn">- ${fr(paymentDeduction.totalDeduction)}</div></div><div class="hd-row"><div class="hd-rl">Net Diterima</div><div class="hd-rv">${fr(paymentDeduction.netReceived)}</div></div>` : ''}
-    <div class="hd-row"><div class="hd-rl">Metode</div><div class="hd-rv">${h.method}</div></div></div>
+    <div class="hd-row"><div class="hd-rl">Metode</div><div class="hd-rv">${escHtml(h.method)}</div></div></div>
     ${receiptPaper}`;
     }
     async function doPrint() {
@@ -354,9 +354,9 @@
 
       var sumItemsHtml = '';
       (selTxn.items || []).forEach(function (it) {
-        var modsStr = it.mods && it.mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + it.mods.join(' · ') + '</div>' : '';
+        var modsStr = it.mods && it.mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + escHtml(it.mods.join(' · ')) + '</div>' : '';
         sumItemsHtml += '<div class="sum-item">'
-          + '<div><div class="sum-item-n">' + it.n + '</div>'
+          + '<div><div class="sum-item-n">' + escHtml(it.n) + '</div>'
           + modsStr
           + '<div class="sum-item-q">' + it.qty + '&times; ' + fr(it.p) + '</div></div>'
           + '<div class="sum-item-p">' + fr(it.p * it.qty) + '</div></div>';

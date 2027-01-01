@@ -26,8 +26,8 @@ PAGES.categories = () => {
  <button class="btn btn-sm" aria-label="Turunkan kategori" title="Turunkan" onclick="moveCategory('${c.id}',1)" ${i === cats.length - 1 ? 'disabled' : ''}>↓</button>
  </div></td>
  <td class="mono">${i + 1}</td>
- <td class="bold">${c.name}</td>
- <td style="color:var(--txt3)">${c.desc || '—'}</td>
+ <td class="bold">${escHtml(c.name)}</td>
+ <td style="color:var(--txt3)">${escHtml(c.desc || '—')}</td>
  <td><span class="badge badge-gray" id="cat-prod-count-${c.id}">${c.products || 0} produk</span></td>
  <td><span class="badge ${c.active ? 'badge-green' : 'badge-red'}" id="cat-status-badge-${c.id}">${c.active ? 'Aktif' : 'Nonaktif'}</span></td>
  <td>
@@ -128,7 +128,7 @@ window.openCatEditPanel = async function (catId, encodedName, encodedDesc, isAct
   <div class="modal-h">
     <div>
       <div class="modal-t">Edit Kategori</div>
-      <div style="font-size:12px;color:var(--txt3);margin-top:2px">${name}</div>
+      <div style="font-size:12px;color:var(--txt3);margin-top:2px">${escHtml(name)}</div>
     </div>
     <div class="modal-x" onclick="closeCatEditPanel()">✕</div>
   </div>
@@ -162,7 +162,7 @@ window.openCatEditPanel = async function (catId, encodedName, encodedDesc, isAct
       <div class="form-grid form-2">
         <div class="fld">
           <label>Nama Kategori *</label>
-          <input id="cat-edit-name" value="${cat.name || name}" placeholder="Nama kategori">
+          <input id="cat-edit-name" value="${escHtml(cat.name || name)}" placeholder="Nama kategori">
         </div>
         <div class="fld">
           <label>Status</label>
@@ -174,7 +174,7 @@ window.openCatEditPanel = async function (catId, encodedName, encodedDesc, isAct
       </div>
       <div class="fld" style="margin-top:12px">
         <label>Deskripsi</label>
-        <textarea id="cat-edit-desc" rows="2" placeholder="Deskripsi opsional">${cat.description || desc}</textarea>
+        <textarea id="cat-edit-desc" rows="2" placeholder="Deskripsi opsional">${escHtml(cat.description || desc)}</textarea>
       </div>
     </div>
 
@@ -194,8 +194,8 @@ window.openCatEditPanel = async function (catId, encodedName, encodedDesc, isAct
           ${products.length ? products.map(p => `
           <tr id="cat-prod-row-${p.id}">
             <td>
-              <div class="bold">${p.name}</div>
-              <div style="font-size:11px;color:var(--txt3)">${p.description || ''}</div>
+              <div class="bold">${escHtml(p.name)}</div>
+              <div style="font-size:11px;color:var(--txt3)">${escHtml(p.description || '')}</div>
             </td>
             <td class="mono">${fr(p.price)}</td>
             <td>
@@ -421,7 +421,7 @@ PAGES.products = () => {
 </div>
 <div class="sf-bar">
  <div class="search-wrap"><input class="search-inp" id="prod-search" placeholder="Cari nama produk..." oninput="filterProducts()"></div>
- <select class="filter-select" id="prod-filter-cat" onchange="filterProducts()"><option value="">Semua Kategori</option>${cats.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}</select>
+ <select class="filter-select" id="prod-filter-cat" onchange="filterProducts()"><option value="">Semua Kategori</option>${cats.map(c => `<option value="${c.id}">${escHtml(c.name)}</option>`).join('')}</select>
  <select class="filter-select" id="prod-filter-status" onchange="filterProducts()"><option value="">Semua Status</option><option value="active">Aktif</option><option value="inactive">Nonaktif</option><option value="soldout">Habis</option></select>
 </div>
 <div class="card">
@@ -453,12 +453,12 @@ function renderProductRows(prods) {
   <div style="display:flex;align-items:center;gap:10px">
   ${p.img ? `<div style="width:40px;height:40px;border-radius:6px;background:url(${p.img}) center/cover"></div>` : `<div style="width:40px;height:40px;border-radius:6px;background:var(--sf3);display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--txt3)">IMG</div>`}
   <div>
-  <div class="bold">${p.name}</div>
-  <div style="font-size:11.5px;color:var(--txt3)">${p.desc || ''}</div>
+  <div class="bold">${escHtml(p.name)}</div>
+  <div style="font-size:11.5px;color:var(--txt3)">${escHtml(p.desc || '')}</div>
   </div>
   </div>
   </td>
-  <td><span class="badge badge-gray">${p.cat || categoryNameById(p.categoryId) || '—'}</span></td>
+  <td><span class="badge badge-gray">${escHtml(p.cat || categoryNameById(p.categoryId) || '—')}</span></td>
   <td class="mono">${fr(p.price)}</td>
   <td>
     <select onchange="changeProductStatus('${p.id}', this.value)" style="padding:4px 8px;border-radius:6px;font-family:var(--fn);font-size:12px;background:var(--sf);color:var(--txt);border:1px solid var(--brd)">
@@ -574,12 +574,12 @@ window.openProdModal = async function (prodId = null, defaultCatId = null) {
   document.body.insertAdjacentHTML('beforeend', `
   <div class="modal-overlay" id="mod-prod" onclick="if(event.target===this)this.remove()">
   <div class="modal" style="width:640px" onclick="event.stopPropagation()">
-  <div class="modal-h"><div class="modal-t">${title}</div><div class="modal-x" onclick="document.getElementById('mod-prod').remove()">✕</div></div>
+  <div class="modal-h"><div class="modal-t">${escHtml(title)}</div><div class="modal-x" onclick="document.getElementById('mod-prod').remove()">✕</div></div>
   <div class="modal-b">
   <div class="form-grid form-2">
-  <div class="fld"><label>Nama Produk *</label><input id="prod-name-inp" value="${isEdit ? prod.name : ''}" placeholder="Nama menu"></div>
+  <div class="fld"><label>Nama Produk *</label><input id="prod-name-inp" value="${isEdit ? escHtml(prod.name) : ''}" placeholder="Nama menu"></div>
   <div class="fld"><label>Kategori *</label><select id="prod-cat-inp">
-    ${cats.map(c => `<option value="${c.id}" ${(isEdit ? prod.category_id === c.id : defaultCatId === c.id) ? 'selected' : ''}>${c.name}</option>`).join('')}
+    ${cats.map(c => `<option value="${c.id}" ${(isEdit ? prod.category_id === c.id : defaultCatId === c.id) ? 'selected' : ''}>${escHtml(c.name)}</option>`).join('')}
   </select></div>
   </div>
   <div class="form-grid form-2">
@@ -593,7 +593,7 @@ window.openProdModal = async function (prodId = null, defaultCatId = null) {
     <option value="soldout" ${(isEdit && prod.status === 'soldout') ? 'selected' : ''}>Habis (Sold)</option>
   </select></div>
   </div>
-  <div class="fld"><label>Deskripsi</label><textarea id="prod-desc-inp" placeholder="Deskripsi singkat produk...">${isEdit ? (prod.description || '') : ''}</textarea></div>
+  <div class="fld"><label>Deskripsi</label><textarea id="prod-desc-inp" placeholder="Deskripsi singkat produk...">${isEdit ? escHtml(prod.description) : ''}</textarea></div>
   <!-- MODIFIER GROUPS SECTION -->
   <div class="fld" id="prod-mod-section">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
@@ -632,8 +632,8 @@ window.openProdModal = async function (prodId = null, defaultCatId = null) {
   <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--sf2);border-radius:9px;cursor:pointer;border:1.5px solid ${assignedModIds.has(m.id) ? 'var(--pr)' : 'transparent'};transition:border-color .15s" id="mod-lbl-${m.id}">
   <input type="checkbox" name="prod-mod" value="${m.id}" ${assignedModIds.has(m.id) ? 'checked' : ''} onchange="updateModLabel('${m.id}', this.checked)">
   <div style="flex:1;min-width:0">
-  <div style="font-size:13px;font-weight:600">${m.name}</div>
-  ${m.items && m.items.length ? `<div style="font-size:11px;color:var(--txt3);margin-top:2px">${m.items.map(i => i.name).join(' · ')}</div>` : ''}
+  <div style="font-size:13px;font-weight:600">${escHtml(m.name)}</div>
+  ${m.items && m.items.length ? `<div style="font-size:11px;color:var(--txt3);margin-top:2px">${escHtml(m.items.map(i => i.name).join(' · '))}</div>` : ''}
   </div>
   <div style="display:flex;gap:5px;flex-shrink:0">
   <span class="badge ${m.required ? 'badge-orange' : 'badge-gray'}" style="font-size:10px">${m.required ? 'Wajib' : 'Opsional'}</span>
@@ -706,7 +706,7 @@ window.saveInlineModGroup = async function () {
         lbl.id = `mod-lbl-${newMod.id}`;
         lbl.style.cssText = 'display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--sf2);border-radius:9px;cursor:pointer;border:1.5px solid var(--pr);transition:border-color .15s';
         lbl.innerHTML = `<input type="checkbox" name="prod-mod" value="${newMod.id}" checked onchange="updateModLabel('${newMod.id}', this.checked)">
-        <div style="flex:1"><div style="font-size:13px;font-weight:600">${newMod.name}</div>
+        <div style="flex:1"><div style="font-size:13px;font-weight:600">${escHtml(newMod.name)}</div>
         ${itemsText ? `<div style="font-size:11px;color:var(--txt3);margin-top:2px">${itemsText}</div>` : ''}</div>
         <div style="display:flex;gap:5px"><span class="badge ${required ? 'badge-orange' : 'badge-gray'}" style="font-size:10px">${required ? 'Wajib' : 'Opsional'}</span><span class="badge badge-blue" style="font-size:10px">${type === 'single' ? 'Pilih 1' : 'Multi'}</span></div>`;
         // Remove empty state message if present
@@ -814,7 +814,7 @@ ${mods.length === 0
  <div class="card" id="mod-card-${m.id}">
  <div class="card-h">
  <div>
- <div class="card-t">${m.name}</div>
+ <div class="card-t">${escHtml(m.name)}</div>
  <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap">
  <span class="badge ${m.required ? 'badge-orange' : 'badge-gray'}">${m.required ? 'Wajib' : 'Opsional'}</span>
  <span class="badge badge-blue">${m.type === 'single' ? 'Pilih 1' : 'Multi-pilih'}</span>
@@ -841,7 +841,7 @@ ${mods.length === 0
  ${m.items && m.items.length ? m.items.map(it => `
  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:var(--sf2);border-radius:8px">
  <div>
- <span style="font-size:13px;font-weight:500">${it.name}</span>
+ <span style="font-size:13px;font-weight:500">${escHtml(it.name)}</span>
  ${it.price > 0 ? `<span style="font-size:11px;color:var(--gn);margin-left:6px">+${fr(it.price)}</span>` : ''}
  </div>
  <button class="btn btn-sm btn-danger" onclick="deleteModOption('${it.id}','${encArg(it.name)}','${m.id}')" title="Hapus item" style="padding:3px 8px;font-size:11px">✕</button>
@@ -866,8 +866,8 @@ function openModModal(editData = null) {
   <div class="modal" onclick="event.stopPropagation()">
   <div class="modal-h"><div class="modal-t">${isEdit ? 'Edit Modifier Group' : 'Tambah Modifier Group'}</div><div class="modal-x" onclick="document.getElementById('${modId}').remove()">✕</div></div>
   <div class="modal-b">
-  <div class="fld"><label>Nama Group *</label><input id="mod-name-inp" value="${isEdit ? editData.name : ''}" placeholder="contoh: Level Pedas" autofocus></div>
-  <div class="fld"><label>Deskripsi</label><input id="mod-desc-inp" value="${isEdit ? editData.desc : ''}" placeholder="Opsional"></div>
+  <div class="fld"><label>Nama Group *</label><input id="mod-name-inp" value="${isEdit ? escHtml(editData.name) : ''}" placeholder="contoh: Level Pedas" autofocus></div>
+  <div class="fld"><label>Deskripsi</label><input id="mod-desc-inp" value="${isEdit ? escHtml(editData.desc) : ''}" placeholder="Opsional"></div>
   <div class="form-grid form-2">
   <div class="fld"><label>Tipe Pilihan</label><select id="mod-type-inp">
     <option value="single" ${(!isEdit || editData.type === 'single') ? 'selected' : ''}>Single Choice (Pilih 1)</option>
@@ -986,7 +986,7 @@ window.openAddOptionModal = function (groupId, encodedGroupName) {
   document.body.insertAdjacentHTML('beforeend', `
   <div class="modal-overlay" id="mod-opt-modal" onclick="if(event.target===this)this.remove()">
   <div class="modal" style="width:420px" onclick="event.stopPropagation()">
-  <div class="modal-h"><div class="modal-t">Tambah Item ke "${groupName}"</div><div class="modal-x" onclick="document.getElementById('mod-opt-modal').remove()">✕</div></div>
+  <div class="modal-h"><div class="modal-t">Tambah Item ke "${escHtml(groupName)}"</div><div class="modal-x" onclick="document.getElementById('mod-opt-modal').remove()">✕</div></div>
   <div class="modal-b">
   <div class="fld"><label>Nama Item *</label><input id="opt-name-inp" placeholder="contoh: Pedas Extra" autofocus></div>
   <div class="fld"><label>Harga Tambahan (Rp)</label><input id="opt-price-inp" type="number" value="0" min="0" placeholder="0 = gratis"></div>
@@ -1066,7 +1066,7 @@ window.toggleModProds = async function (groupId) {
       listEl.innerHTML = products.map(p => `
       <div style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--sf2);border-radius:8px">
         <div>
-          <div style="font-size:12px;font-weight:600">${p.name}</div>
+          <div style="font-size:12px;font-weight:600">${escHtml(p.name)}</div>
           <div style="font-size:11px;color:var(--txt3)">${p.category_name || 'Tanpa Kategori'} · ${fr(p.price)}</div>
         </div>
         <div style="display:flex;gap:4px;align-items:center">
@@ -1122,7 +1122,7 @@ window.openAssignProdModal = async function (groupId, encodedGroupName) {
   <div class="modal" style="width:560px" onclick="event.stopPropagation()">
   <div class="modal-h">
     <div>
-      <div class="modal-t">Assign Produk ke "${groupName}"</div>
+      <div class="modal-t">Assign Produk ke "${escHtml(groupName)}"</div>
       <div style="font-size:12px;color:var(--txt3);margin-top:2px">Centang produk yang ingin menggunakan modifier group ini</div>
     </div>
     <div class="modal-x" onclick="document.getElementById('mod-assign-prod-modal').remove()">✕</div>
@@ -1138,7 +1138,7 @@ window.openAssignProdModal = async function (groupId, encodedGroupName) {
   <label style="display:flex;align-items:center;gap:10px;padding:10px 12px;background:var(--sf2);border-radius:9px;cursor:pointer;border:1.5px solid ${assignedIds.has(p.id) ? 'var(--pr)' : 'transparent'};transition:border-color .15s" id="asgn-lbl-${p.id}" data-name="${p.name.toLowerCase()}" data-cat="${(p.cat || '').toLowerCase()}">
   <input type="checkbox" name="assign-prod" value="${p.id}" ${assignedIds.has(p.id) ? 'checked' : ''} onchange="updateAssignLabel('${p.id}', this.checked)">
   <div style="flex:1;min-width:0">
-    <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.name}</div>
+    <div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escHtml(p.name)}</div>
     <div style="font-size:11px;color:var(--txt3)">${p.cat || 'Tanpa Kategori'} · ${fr(p.price)}</div>
   </div>
   <span class="badge ${p.status === 'active' ? 'badge-green' : 'badge-gray'}" style="font-size:10px;flex-shrink:0">${p.status === 'active' ? 'Aktif' : p.status}</span>

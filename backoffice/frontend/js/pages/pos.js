@@ -33,7 +33,7 @@ PAGES['pos-general'] = async () => {
  <div class="card">
  <div class="card-h"><div class="card-t">Informasi Brand</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
- <div class="fld"><label>Nama Brand</label><input id="brandName" value="${settings.brandName || ''}"></div>
+ <div class="fld"><label>Nama Brand</label><input id="brandName" value="${escHtml(settings.brandName || '')}"></div>
  <div class="fld"><label>Format Nomor Invoice</label><input id="invoiceFormat" value="${settings.invoiceFormat || ''}"><div class="fld-hint">Contoh: NST-20260602-0001</div></div>
  </div>
  </div>
@@ -124,11 +124,11 @@ PAGES['pos-payment'] = async () => {
     input.disabled = true;
     try {
       await save(methods.map(pm => pm.code === code ? { ...pm, status: checked ? 'active' : 'inactive' } : pm));
-      toast(esc(target.name) + ' ' + (checked ? 'diaktifkan' : 'dinonaktifkan'), 'ok');
+      toast(target.name + ' ' + (checked ? 'diaktifkan' : 'dinonaktifkan'), 'ok');
     } catch (e) {
       console.error(e);
       input.checked = !checked;
-      toast('Gagal menyimpan: ' + esc(e.message), 'err');
+      toast('Gagal menyimpan: ' + e.message, 'err');
     } finally {
       input.disabled = false;
     }
@@ -175,7 +175,7 @@ PAGES['pos-payment'] = async () => {
       await refresh();
     } catch (e) {
       button.disabled = false;
-      toast(esc(e.message), 'err');
+      toast(e.message, 'err');
     }
   };
 
@@ -372,10 +372,10 @@ PAGES['pos-receipt'] = async () => {
  <div class="card">
  <div class="card-h"><div class="card-t">Informasi Outlet di Struk</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:12px">
- <div class="fld"><label>Nama Restoran</label><input id="receiptName" value="${settings.receiptName || ''}" oninput="refreshReceiptPreview()"></div>
+ <div class="fld"><label>Nama Restoran</label><input id="receiptName" value="${escHtml(settings.receiptName || '')}" oninput="refreshReceiptPreview()"></div>
  <div class="form-grid form-2">
  <div class="fld"><label>Kota</label><input id="receiptCity" value="${settings.receiptCity || ''}" oninput="refreshReceiptPreview()"></div>
- <div class="fld"><label>Telepon</label><input id="receiptPhone" value="${settings.receiptPhone || ''}" oninput="refreshReceiptPreview()"></div>
+ <div class="fld"><label>Telepon</label><input id="receiptPhone" value="${escHtml(settings.receiptPhone || '')}" oninput="refreshReceiptPreview()"></div>
  </div>
  <div class="fld"><label>Alamat</label><textarea id="receiptAddress" oninput="refreshReceiptPreview()">${settings.receiptAddress || ''}</textarea></div>
  <div class="fld"><label>Footer Pesan</label><textarea id="receiptFooter" style="height:60px" oninput="refreshReceiptPreview()">${settings.receiptFooter || ''}</textarea></div>

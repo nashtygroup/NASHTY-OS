@@ -192,7 +192,7 @@ PAGES.dashboard = async () => {
  ${topProds.length ? topProds.map((p, i) => `
  <tr>
  <td><span style="width:22px;height:22px;border-radius:50%;background:${i < 3 ? ['#F59E0B', '#9CA3AF', '#CD7C3F'][i] : 'var(--sf3)'};color:${i < 3 ? '#fff' : 'var(--txt3)'};font-size:10px;font-weight:800;display:inline-flex;align-items:center;justify-content:center">${i + 1}</span></td>
- <td class="bold">${p.product_name || p.name || 'Unknown Product'}</td>
+ <td class="bold">${escHtml(p.product_name || p.name || 'Unknown Product')}</td>
  <td>${p.total_qty || 0}</td>
  <td class="mono">${frS(p.total_sales || 0)}</td>
  </tr>`).join('') : '<tr><td colspan="4" style="text-align:center;padding:20px;color:#999">Belum ada penjualan</td></tr>'}
