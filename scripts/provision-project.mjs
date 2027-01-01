@@ -16,7 +16,8 @@ export const STAFF = [
   { name: 'Kitchen', role: 'kitchen' },
 ];
 
-export const randomPin = () => String(randomInt(0, 1_000_000)).padStart(6, '0');
+// The POS PIN pad takes exactly four digits.
+export const randomPin = () => String(randomInt(0, 10_000)).padStart(4, '0');
 
 // query(sql, params) => rows
 export async function provisionDatabase(query, { terminalUserId, makePin = randomPin }) {
