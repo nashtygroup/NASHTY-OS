@@ -177,7 +177,9 @@ select pg_temp.edit_function('public.manager_approval_command(uuid,uuid,uuid,tex
 $from$  if extensions.crypt(p_pin, sp.pin_hash) is distinct from sp.pin_hash
      and coalesce(v_void_pin,'') <> p_pin then$from$,
 $to$  if extensions.crypt(p_pin, sp.pin_hash) is distinct from sp.pin_hash
-     and (p_purpose in ('discount','closed_shift_void') or coalesce(v_void_pin,'') <> p_pin) then$to$);
+     and (p_purpose in ('discount','closed_shift_void') or coalesce(v_void_pin,'') <> p_pin) then$to$)
+-- The original project never received 0019, so its function already accepts only the manager's own PIN.
+where position('v_void_pin' in pg_catalog.pg_get_functiondef('public.manager_approval_command(uuid,uuid,uuid,text,text,uuid,text,bigint,text,text,inet)'::regprocedure)) > 0;
 
 -- ---------------------------------------------------------------------------------------------
 -- 3. Discount above 20% of the subtotal needs a manager approval made on this terminal.
