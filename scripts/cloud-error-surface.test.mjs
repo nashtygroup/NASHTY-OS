@@ -24,7 +24,8 @@ test('cloud staff sessions expire after idle time and clear stale tokens', () =>
   assert.match(source, /staffLastActiveKey = 'nashty_staff_last_active_at'/);
   assert.match(source, /now - lastActiveAt > STAFF_IDLE_MS/);
   assert.match(source, /window\.addEventListener\(eventName, touchStaffSession/);
-  assert.match(source, /if \(cause\.status === 401 \|\| cause\.status === 403\) clearStaffSession\(\)/);
+  assert.match(source, /if \(sessionRejected\(cause\)\) clearStaffSession\(\)/);
+  assert.match(source, /cause\.status === 401 \|\| \(cause\.status === 403 && !KEEP_SESSION_CODES\.has\(cause\.code\)\)/);
 });
 
 test('launcher auth migrates legacy login before enforcing idle timeout', async () => {

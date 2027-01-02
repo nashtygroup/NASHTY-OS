@@ -4,12 +4,90 @@
     function showDiscModal() {
       const { sub } = calcT();
       const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-disc';
-      ov.innerHTML = `<div class="mo dmo"><div class="mo-h"><div class="mo-t">Beri Diskon</div><div class="mo-x" onclick="document.getElementById('mo-disc').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><p style="font-size:12px;color:var(--txt2);margin-bottom:12px">Subtotal: <strong style="color:var(--txt)">${fr(sub)}</strong></p><div class="disc-presets">${[5, 10, 15, 20, 25].map(p => `<button class="dp" onclick="setDiscPct(${p},${sub})">${p}%</button>`).join('')}</div><input class="disc-inp" id="disc-inp" type="number" value="${discount}" min="0" max="${sub}"><button class="btn-apl" onclick="applyDisc()">Terapkan Diskon</button></div></div>`;
+      ov.innerHTML = `<div class="mo dmo"><div class="mo-h"><div class="mo-t">Beri Diskon</div><div class="mo-x" onclick="document.getElementById('mo-disc').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><p style="font-size:12px;color:var(--txt2);margin-bottom:12px">Subtotal: <strong style="color:var(--txt)">${fr(sub)}</strong></p><div class="disc-presets">${[5, 10, 15, 20, 25].map(p => `<button class="dp" onclick="setDiscPct(${p},${sub})">${p}%</button>`).join('')}</div><p style="font-size:11px;color:var(--txt3);margin:-4px 0 10px">Diskon di atas 20% perlu PIN manager.</p><input class="disc-inp" id="disc-inp" type="number" value="${discount}" min="0" max="${sub}"><button class="btn-apl" onclick="applyDisc()">Terapkan Diskon</button></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
       document.body.appendChild(ov);
     }
     function setDiscPct(p, sub) { const i = document.getElementById('disc-inp'); if (i) i.value = Math.round(sub * p / 100); }
-    function applyDisc() { discount = parseInt(document.getElementById('disc-inp')?.value || '0'); document.getElementById('mo-disc')?.remove(); renderCart(); }
+    // A discount above 20% of the subtotal needs a manager's own PIN (checked again by the server).
+    function discountNeedsManager(value, sub) { return Number(value) > 0 && Number(value) * 5 > Number(sub); }
+    function discountApproved(value) { return !!(discountApproval && discountApproval.approvalId && Number(discountApproval.maxAmount) >= Number(value)); }
+    async function applyDisc() {
+      const { sub } = calcT();
+      const value = Math.max(0, parseInt(document.getElementById('disc-inp')?.value || '0') || 0);
+      const effective = Math.min(value, sub);
+      if (discountNeedsManager(effective, sub) && !discountApproved(effective)) {
+        const pct = Math.round(effective * 100 / Math.max(1, sub));
+        const approval = await askManagerPin({
+          title: 'Diskon ' + pct + '%',
+          subtitle: 'Diskon ' + fr(effective) + ' lebih dari 20% subtotal. Minta manager memasukkan PIN-nya.',
+          purpose: 'discount', maxAmount: effective,
+          reason: 'Diskon ' + pct + '% dari subtotal ' + fr(sub),
+        });
+        if (!approval) return;
+        discountApproval = approval;
+      } else if (!discountNeedsManager(effective, sub)) {
+        discountApproval = null;
+      }
+      discount = value; document.getElementById('mo-disc')?.remove(); renderCart();
+      if (discountApproval && discountNeedsManager(effective, sub)) toast('Diskon disetujui ' + (discountApproval.managerName || 'manager'), 'success');
+    }
+
+    /* ── Manager PIN: a manager's own PIN, verified by the server ── */
+    function askManagerPin({ title, subtitle, purpose, maxAmount, reason, orderId = null }) {
+      return new Promise(async (resolve) => {
+        const cloud = window.NashtyCloud;
+        if (!cloud?.enabled || typeof cloud.managerApproval !== 'function') { toast('PIN manager butuh koneksi ke server.', 'err'); resolve(null); return; }
+        let managers = [];
+        try { managers = (await cloud.getStaff()).filter(person => ['owner', 'manager'].includes(person.role)); }
+        catch (e) { toast('Butuh koneksi internet untuk PIN manager.', 'err'); resolve(null); return; }
+        if (!managers.length) { toast('Belum ada staff dengan peran manager di outlet ini.', 'err'); resolve(null); return; }
+        let digits = [];
+        let busy = false;
+        const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-mgr';
+        const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'DEL'];
+        ov.innerHTML = '<div class="mo vmo" style="width:380px">'
+          + '<div class="mo-h"><div class="mo-t">PIN Manager</div><div class="mo-x" data-mgr-close><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div>'
+          + '<div class="mo-b">'
+          + '<div class="vtitl">' + escHtml(title) + '</div>'
+          + '<div class="vsub">' + escHtml(subtitle) + '</div>'
+          + '<div style="margin-bottom:12px"><div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Manager</div>'
+          + '<select id="mgr-sel" style="width:100%;background:var(--sf2);border:1px solid var(--brd2);border-radius:9px;padding:9px 12px;font-size:14px;font-weight:600;color:var(--txt);outline:none;font-family:var(--fn);cursor:pointer;appearance:none;-webkit-appearance:none">'
+          + managers.map(m => '<option value="' + escHtml(m.id) + '">' + escHtml(m.name) + '</option>').join('')
+          + '</select></div>'
+          + '<div class="pin-dots"><div class="pdot" id="md0"></div><div class="pdot" id="md1"></div><div class="pdot" id="md2"></div><div class="pdot" id="md3"></div></div>'
+          + '<div class="pin-err" id="mgr-err"></div>'
+          + '<div class="pin-pad">' + keys.map(k => !k ? '<div></div>' : '<button class="ppk' + (k === 'DEL' ? ' dl' : '') + '" data-mgr-key="' + k + '">' + (k === 'DEL' ? '&#x232B;' : k) + '</button>').join('') + '</div>'
+          + '<button class="btn-cv" data-mgr-close>Batalkan</button>'
+          + '</div></div>';
+        const finish = (value) => { ov.remove(); resolve(value); };
+        const dots = () => { for (let i = 0; i < 4; i++) document.getElementById('md' + i)?.classList.toggle('on', i < digits.length); };
+        const showErr = (text) => { const e = document.getElementById('mgr-err'); if (e) { e.textContent = text; e.style.color = 'var(--rd)'; } };
+        ov.addEventListener('click', async (event) => {
+          if (event.target === ov || event.target.closest('[data-mgr-close]')) { if (!busy) finish(null); return; }
+          const key = event.target.closest('[data-mgr-key]')?.dataset.mgrKey;
+          if (!key || busy) return;
+          if (key === 'DEL') digits.pop(); else if (digits.length < 4) digits.push(key);
+          dots();
+          if (digits.length < 4) return;
+          busy = true;
+          const managerStaffId = document.getElementById('mgr-sel')?.value;
+          try {
+            const result = await cloud.managerApproval({ purpose, managerStaffId, pin: digits.join(''), maxAmount, reason, orderId });
+            const manager = managers.find(m => m.id === managerStaffId);
+            finish({ approvalId: result.approvalId, maxAmount: Number(result.maxAmount ?? maxAmount), managerStaffId, managerName: manager?.name || 'Manager' });
+          } catch (err) {
+            busy = false; digits = []; dots();
+            if (err.code === 'STAFF_LOCKED') showErr('PIN manager ini terkunci sementara karena salah berkali-kali. Coba lagi nanti.');
+            else if (err.code === 'PIN_INVALID') showErr('PIN manager salah.');
+            else if (err.code === 'MANAGER_REQUIRED') showErr('Staff ini bukan manager.');
+            else if (!err.status) showErr('Butuh koneksi internet untuk PIN manager.');
+            else showErr(err.message || 'Persetujuan manager gagal.');
+          }
+        });
+        document.body.appendChild(ov);
+      });
+    }
 
     /* Ã¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢ÂÃ¢â€¢Â
        HISTORY
@@ -159,6 +237,8 @@
               method: o.payment_method || (o.payment_status === 'pending' ? 'Open Bill' : 'Belum dibayar'),
               paymentStatus: o.payment_status,
               status: historyStatus(o),
+              voidBy: o.void_by_name || '',
+              voidReason: o.void_reason || '',
               sub: o.subtotal, disc: o.discount, tax: o.tax, svc: o.service_charge, total: o.total,
               taxRateBps: o.tax_rate_bps,
               serviceChargeRateBps: o.service_charge_rate_bps,
@@ -531,15 +611,6 @@
         + '<option value="Lainnya">Lainnya</option>'
         + '</select>'
         + '</div>'
-        // Refund toggle
-        + '<div style="display:flex;align-items:center;justify-content:space-between;background:var(--sf2);border:1px solid var(--brd);border-radius:9px;padding:11px 14px;margin-bottom:14px">'
-        + '<div><div style="font-size:13px;font-weight:700;color:var(--txt)">Proses Refund</div>'
-        + '<div style="font-size:11px;color:var(--txt3);margin-top:1px">Masuk laporan petty cash hari ini</div></div>'
-        + '<label style="position:relative;display:inline-block;width:44px;height:24px;cursor:pointer">'
-        + '<input type="checkbox" id="void-refund-chk" style="opacity:0;width:0;height:0">'
-        + '<span id="void-refund-track" style="position:absolute;inset:0;background:var(--sf3);border-radius:12px;transition:.2s;border:1px solid var(--brd2)"></span>'
-        + '<span id="void-refund-thumb" style="position:absolute;left:3px;top:3px;width:16px;height:16px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.3)"></span>'
-        + '</label></div>'
         // PIN
         + '<div class="pin-dots" id="pin-dots-wrap">'
         + '<div class="pdot" id="vd0"></div><div class="pdot" id="vd1"></div>'
@@ -564,16 +635,6 @@
       ov.innerHTML = html;
       ov.addEventListener('click', function (e) { if (e.target === ov) closeVoidModal(); });
       document.body.appendChild(ov);
-      // Wire toggle visual
-      var chk = document.getElementById('void-refund-chk');
-      var track = document.getElementById('void-refund-track');
-      var thumb = document.getElementById('void-refund-thumb');
-      if (chk) {
-        chk.addEventListener('change', function () {
-          track.style.background = chk.checked ? 'var(--gn)' : 'var(--sf3)';
-          thumb.style.left = chk.checked ? '23px' : '3px';
-        });
-      }
     }
     async function voidPin(k) {
       if (typeof k === 'object') k = k.innerText;
@@ -584,38 +645,48 @@
       }
     }
 
-    async function doVoid(pin) {
+    async function doVoid(pin, approvalId = null) {
       if (!selTxn) return;
       var reasonSel = document.getElementById('void-reason-sel');
       var reason = reasonSel ? reasonSel.value : '';
-      if (!reason) {
-        var e = document.getElementById('verr');
-        if (e) { e.textContent = 'Pilih alasan void terlebih dahulu.'; e.style.color = 'var(--rd)'; }
-        voidArr = [];
-        for (var i = 0; i < 4; i++) { var d = document.getElementById('vd' + i); if (d) d.classList.remove('on'); }
-        return;
-      }
-      
-      const voidBy = API.session.user ? API.session.user.id : null;
-      var doRefund = document.getElementById('void-refund-chk')?.checked || false;
+      var resetDots = function () { voidArr = []; for (var i = 0; i < 4; i++) { var d = document.getElementById('vd' + i); if (d) d.classList.remove('on'); } };
+      var showErr = function (text, keep) {
+        var e = document.getElementById('verr'); if (e) { e.textContent = text; e.style.color = 'var(--rd)'; }
+        resetDots();
+        if (!keep) setTimeout(function () { var er = document.getElementById('verr'); if (er && er.textContent === text) er.textContent = ''; }, 2500);
+      };
+      if (!reason) { showErr('Pilih alasan void terlebih dahulu.', true); return; }
 
+      const voidBy = API.session.user ? API.session.user.id : null;
       try {
-        const res = await API.orders.void(selTxn.id, reason, voidBy, pin);
+        const res = await API.orders.void(selTxn.id, reason, voidBy, pin, approvalId);
         if (res.success) {
            document.getElementById('mo-void')?.remove();
-           toast('Order ' + selTxn.no + ' berhasil di-void', 'success');
-           if (doRefund) {
-             REFUNDS.push({ no: selTxn.no, amt: selTxn.total, reason: reason, time: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) });
-             toast('Refund diproses', 'info');
-           }
+           const cashOut = Number(res.refund?.cashOut || 0);
+           toast('Order ' + selTxn.no + ' berhasil di-void' + (cashOut > 0 ? ', kas keluar ' + fr(cashOut) + ' dicatat di shift berjalan' : ''), 'success');
            histOffset = 0; // reset
            loadHist();
-           selHist({ ...selTxn, status: 'voided' }); // update local view
+           selHist({ ...selTxn, status: 'voided', voidBy: API.session.user?.name || '', voidReason: reason }); // update local view
         } else {
            throw new Error(res.error || 'Terjadi kesalahan');
         }
       } catch(err) {
-        const e = document.getElementById('verr'); if (e) { e.textContent = err.message || 'Gagal koneksi ke server'; e.style.color = 'var(--rd)'; }
-        voidArr = []; setTimeout(() => { for (let i = 0; i < 4; i++) { const d = document.getElementById('vd' + i); if (d) d.classList.remove('on'); } const er = document.getElementById('verr'); if (er) er.textContent = ''; }, 1500);
+        if (err.code === 'CLOSED_SHIFT_MANAGER_REQUIRED' && !approvalId) {
+          resetDots();
+          const approval = await askManagerPin({
+            title: 'Void order shift sebelumnya',
+            subtitle: 'Order ' + selTxn.no + ' dari shift yang sudah ditutup. Uang tunai yang dikembalikan dicatat sebagai kas keluar shift berjalan.',
+            purpose: 'closed_shift_void', maxAmount: Number(selTxn.total) || 0, reason: 'Void order shift sebelumnya: ' + reason, orderId: selTxn.id,
+          });
+          if (approval) return doVoid(pin, approval.approvalId);
+          showErr('Void dibatalkan. Order dari shift yang sudah ditutup butuh persetujuan manager.', true);
+          return;
+        }
+        if (err.code === 'VOID_PIN_LOCKED') {
+          const until = err.details?.lockedUntil ? new Date(err.details.lockedUntil) : null;
+          showErr('PIN void terkunci karena 5 kali salah' + (until && !isNaN(until) ? ', coba lagi pukul ' + until.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : ' selama 5 menit') + '.', true);
+          return;
+        }
+        showErr(err.message || 'Gagal koneksi ke server', err.code === 'OPEN_SHIFT_REQUIRED');
       }
     }

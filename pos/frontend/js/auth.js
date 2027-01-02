@@ -384,6 +384,8 @@
       }
 
       initCats(); renderMenu(); loadHist();
+      // The cart of a sign-in that ended (idle or 12 hours) comes back after signing in again.
+      if (typeof restoreCartDraft === 'function') restoreCartDraft();
       SyncManager.syncOrders();
     }
     
@@ -552,6 +554,10 @@
             <span>Petty Cash</span>
             <strong>${fr(pettyCash)}</strong>
           </div>
+          ${Number(cashPreview.cashOut || 0) > 0 ? `<div class="shift-cash-box">
+            <span>Kas Keluar (void shift sebelumnya)</span>
+            <strong>- ${fr(cashPreview.cashOut)}</strong>
+          </div>` : ''}
           <div class="shift-cash-box">
             <span>Cash Yang Diharapkan</span>
             <strong>${fr(expectedCash)}</strong>
@@ -646,6 +652,7 @@
       const expectedCash = shiftCashValue(shift, 'expected_cash', 'expectedCash');
       const actualCash = shiftCashValue(shift, 'closing_cash', 'closingCash') || shiftCashValue(shift, 'end_cash', 'endCash');
       const pettyCash = shiftCashValue(shift, 'petty_cash', 'pettyCash');
+      const cashOutTotal = shiftCashValue(shift, 'cash_out_total', 'cashOutTotal');
       const variance = shift.variance ?? (actualCash - expectedCash);
       const varianceClass = variance >= 0 ? '#10b981' : '#dc2626';
       const varianceLabel = variance >= 0 ? 'Lebih' : 'Kurang';
@@ -683,6 +690,10 @@
                 <span style="font-size: 14px; color: #047857;">Petty Cash Sisa:</span>
                 <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #065f46;">${fr(pettyCash)}</strong>
               </div>
+              ${cashOutTotal > 0 ? `<div style="display: flex; justify-content: space-between; align-items: center;">
+                <span style="font-size: 14px; color: #047857;">Kas Keluar (void shift sebelumnya):</span>
+                <strong style="font-size: 16px; font-family: 'JetBrains Mono', monospace; color: #065f46;">- ${fr(cashOutTotal)}</strong>
+              </div>` : ''}
               <div style="height: 1px; background: #10b981; margin: 8px 0;"></div>
               <div style="display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-size: 14px; color: #047857;">Cash Yang Diharapkan:</span>
@@ -840,7 +851,10 @@
       loginPinArr = []; 
       cart = []; 
       discount = 0; 
+      discountApproval = null;
       curMember = null;
+      // Signing out by hand ends the order on this device.
+      if (typeof clearCartDraft === 'function') clearCartDraft();
       
       // Clear API session
       API.auth.logout();

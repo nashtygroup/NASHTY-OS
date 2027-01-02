@@ -5,6 +5,8 @@ import { authenticateStaffSession, type StaffSessionStore } from '../_shared/sta
 import { randomToken, sha256Hex } from '../_shared/tokens.ts';
 import { clientIp, nonNegativeInteger, objectBody, pin, requiredString, uuid } from '../_shared/validation.ts';
 
+const APPROVAL_PURPOSES = ['void', 'refund', 'discount', 'closed_shift_void'];
+
 export type RpcClient = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
 
 export function createManagerApprovalHandler(deps: { auth: AuthVerifier; service: RpcClient; sessions: StaffSessionStore }) {
@@ -13,15 +15,17 @@ export function createManagerApprovalHandler(deps: { auth: AuthVerifier; service
     const user = await authenticateRequest(request, deps.auth);
     const requester = await authenticateStaffSession(request, deps.sessions, user.id);
     const body = objectBody(await readJsonBody(request, 4096));
-    const purpose = requiredString(body, 'purpose', 4, 6);
-    if (purpose !== 'void' && purpose !== 'refund') throw new AppError('VALIDATION_ERROR', 'purpose must be void or refund', 422);
+    const purpose = requiredString(body, 'purpose', 4, 17);
+    if (!APPROVAL_PURPOSES.includes(purpose)) throw new AppError('VALIDATION_ERROR', 'purpose must be void, refund, discount or closed_shift_void', 422);
+    // A discount is approved before the order exists.
+    const orderId = purpose === 'discount' && (body.orderId === undefined || body.orderId === null) ? null : uuid(body, 'orderId');
     const rawManagerToken = randomToken();
     const fingerprint = typeof body.clientFingerprint === 'string' && body.clientFingerprint.length <= 256
       ? await sha256Hex(body.clientFingerprint) : null;
     const { data, error } = await deps.service.rpc('manager_approval_command', {
       p_terminal_auth_user_id: user.id, p_requester_staff_session_id: requester.id,
       p_manager_staff_id: uuid(body, 'managerStaffId'), p_pin: pin(body),
-      p_token_hash: await sha256Hex(rawManagerToken), p_order_id: uuid(body, 'orderId'),
+      p_token_hash: await sha256Hex(rawManagerToken), p_order_id: orderId,
       p_purpose: purpose, p_max_amount: nonNegativeInteger(body, 'maxAmount'),
       p_reason: requiredString(body, 'reason', 3, 500).trim(),
       p_client_fingerprint_hash: fingerprint, p_ip_address: clientIp(request),

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'nashty-pos-v23-critical-flow';
+const CACHE_NAME = 'nashty-pos-v24-cashier-controls';
 const ASSETS = [
   './',
   './index.html',

@@ -28,7 +28,7 @@
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
     function clearCart() {
-      cart = []; discount = 0; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
+      cart = []; discount = 0; discountApproval = null; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
       resetOrderType();
       renderCart(); renderMenu(document.getElementById('msearch').value);
@@ -64,7 +64,57 @@
       const grand = settings.rounding === 'up' ? Math.ceil(rawGrand / 100) * 100 : Math.round(rawGrand);
       return { sub, disc, base, tax, svc, grand, taxRate, serviceRate };
     }
+    /* ── Cart kept on this device, so a sign-in that ends does not lose the order ── */
+    const CART_DRAFT_KEY = 'nashty_pos_cart_draft_v1';
+    const CART_DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+    let cartDraftReady = false;
+    function saveCartDraft() {
+      if (!cartDraftReady) return;
+      try {
+        if (!cart.length) { localStorage.removeItem(CART_DRAFT_KEY); return; }
+        localStorage.setItem(CART_DRAFT_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          outletId: (typeof API !== 'undefined' && API.session?.outletId) || null,
+          cart, discount, discountApproval, curMember, curMemberPhone, curMemberId, orderType, guestCount,
+          table: document.getElementById('tbl-no')?.value || '',
+        }));
+      } catch (e) {}
+    }
+    function clearCartDraft() {
+      try { localStorage.removeItem(CART_DRAFT_KEY); } catch (e) {}
+    }
+    function restoreCartDraft() {
+      cartDraftReady = true;
+      if (cart.length) { saveCartDraft(); return false; }
+      let draft = null;
+      try { draft = JSON.parse(localStorage.getItem(CART_DRAFT_KEY) || 'null'); } catch (e) {}
+      if (!draft || !Array.isArray(draft.cart) || !draft.cart.length) return false;
+      const outletId = (typeof API !== 'undefined' && API.session?.outletId) || null;
+      if (Date.now() - Number(draft.savedAt || 0) > CART_DRAFT_MAX_AGE_MS || (draft.outletId && outletId && draft.outletId !== outletId)) {
+        clearCartDraft();
+        return false;
+      }
+      // Items removed from the menu or sold out since then are left out.
+      cart = draft.cart.filter(item => item && MENU.some(m => m.id === item.id && !m.sold) && Number(item.qty) > 0);
+      if (!cart.length) { clearCartDraft(); return false; }
+      discount = Number(draft.discount) || 0;
+      discountApproval = draft.discountApproval || null;
+      curMember = draft.curMember || null; curMemberPhone = draft.curMemberPhone || null; curMemberId = draft.curMemberId || null;
+      guestCount = Math.max(1, Math.min(99, Number(draft.guestCount) || 1));
+      if (curMember) {
+        const lbl = document.getElementById('mem-lbl'); if (lbl) lbl.textContent = curMember;
+        document.getElementById('mem-pill')?.classList.add('on');
+      }
+      const typeBtn = document.querySelector('[data-order-type="' + (draft.orderType || 'dine') + '"]');
+      if (typeBtn) setType(draft.orderType, typeBtn);
+      const tbl = document.getElementById('tbl-no'); if (tbl && typeof draft.table === 'string') tbl.value = draft.table;
+      renderCart(); renderMenu(document.getElementById('msearch')?.value || '');
+      if (typeof toast === 'function') toast('Keranjang sebelumnya dikembalikan', 'info');
+      return true;
+    }
+
     function renderCart() {
+      saveCartDraft();
       const el = document.getElementById('cart-items');
       const totEl = document.getElementById('cart-tots');
       const subRow = document.getElementById('sub-row');

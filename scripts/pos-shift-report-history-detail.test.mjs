@@ -31,8 +31,8 @@ test('historical shift product rows are derived from the fetched order items', (
 });
 
 test('POS cache keys refresh the report implementation after deployment', () => {
-  assert.match(posIndex, /api-client-v2\.js\?v=20270102-critical-flow/);
+  assert.match(posIndex, /api-client-v2\.js\?v=20270102-cashier-controls/);
   assert.match(posIndex, /shared\/receipt-format\.js\?v=20260717-thermal-report-columns/);
   assert.match(posIndex, /js\/app\.js\?v=20270101-client-fixes/);
-  assert.match(serviceWorker, /nashty-pos-v23-critical-flow/);
+  assert.match(serviceWorker, /nashty-pos-v24-cashier-controls/);
 });

@@ -39,6 +39,7 @@
     var MENU = [];
     var HISTORY = [];
     let loginSel = null, loginPinArr = [], currentUser = null;
+    let discountApproval = null; // { approvalId, maxAmount, managerName } for a discount above 20%
     let cart = [], curCat = 'main', discount = 0, curMember = null, curMemberPhone = null, curMemberId = null, orderType = 'dine', guestCount = 1;
     let favorites = new Set();
     try {

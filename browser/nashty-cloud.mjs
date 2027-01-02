@@ -11,6 +11,12 @@ const staffRoleKey = 'nashty_staff_role';
 const staffLastActiveKey = 'nashty_staff_last_active_at';
 const staffExpiresKey = 'nashty_staff_expires_at';
 const STAFF_IDLE_MS = 60 * 60 * 1000;
+// A wrong manager or void PIN, a refused discount or a void that needs a manager is an answer
+// for the cashier, not a broken sign-in, so it must not sign the cashier out.
+const KEEP_SESSION_CODES = new Set(['42501', 'PIN_INVALID', 'STAFF_LOCKED', 'MANAGER_REQUIRED', 'APPROVAL_FAILED']);
+function sessionRejected(cause) {
+  return cause.status === 401 || (cause.status === 403 && !KEEP_SESSION_CODES.has(cause.code));
+}
 let staffExpiryTimer = null;
 
 function normalizeOrderType(value) {
@@ -128,7 +134,8 @@ async function invoke(name, body, idempotencyKey) {
       cause.name = 'FunctionsError';
       cause.status = response.status;
       cause.code = payload?.error?.code;
-      if (cause.status === 401 || cause.status === 403) clearStaffSession();
+      cause.details = payload?.error?.details;
+      if (sessionRejected(cause)) clearStaffSession();
       throw cause;
     }
     return payload?.data ?? payload;
@@ -137,16 +144,19 @@ async function invoke(name, body, idempotencyKey) {
   if (error) {
     let message = error.message || 'Edge Function request failed';
     let code;
+    let errorDetails;
     try {
       const details = await error.context?.clone?.().json?.();
       message = details?.error?.message || details?.message || message;
       code = details?.error?.code;
+      errorDetails = details?.error?.details;
     } catch (_) {}
     const cause = new Error(message);
     cause.name = error.name || 'FunctionsError';
     cause.status = error.context?.status;
     cause.code = code;
-    if (cause.status === 401 || cause.status === 403) clearStaffSession();
+    cause.details = errorDetails;
+    if (sessionRejected(cause)) clearStaffSession();
     throw cause;
   }
   return data?.data ?? data;
@@ -187,6 +197,10 @@ window.NashtyCloud = Object.freeze({
     return result;
   },
   invoke,
+  // Asks a manager's own PIN on this terminal. Returns { approvalId, maxAmount, managerStaffId }.
+  managerApproval({ purpose, managerStaffId, pin, maxAmount, reason, orderId = null }) {
+    return invoke('manager-approval', { purpose, managerStaffId, pin, maxAmount, reason, ...(orderId ? { orderId } : {}) });
+  },
   moduleAction(action, payload = {}) {
     return invoke('module-data', { action, payload });
   },

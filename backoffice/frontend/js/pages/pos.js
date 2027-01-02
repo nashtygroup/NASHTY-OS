@@ -90,7 +90,7 @@ PAGES['pos-void-pin'] = async () => {
  <div class="card">
  <div class="card-h"><div class="card-t">PIN Void</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:14px;max-width:520px">
- <div class="fld"><label>PIN Void POS</label><input id="voidPin" type="password" inputmode="numeric" maxlength="8" ${canOpenVoidPin ? '' : 'disabled'} placeholder="${settings.voidPin ? 'PIN void sudah diset' : '4-8 digit'}"><div class="fld-hint">${canOpenVoidPin ? 'Masukkan 4-8 digit angka. Owner akan diverifikasi saat menyimpan.' : 'Hanya owner yang bisa mengubah PIN void POS.'}</div></div>
+ <div class="fld"><label>PIN Void POS</label><input id="voidPin" type="password" inputmode="numeric" maxlength="8" ${canOpenVoidPin ? '' : 'disabled'} placeholder="${settings.voidPinSet || settings.voidPin ? 'PIN void sudah diset' : '4-8 digit'}"><div class="fld-hint">${canOpenVoidPin ? 'Masukkan 4-8 digit angka. Owner akan diverifikasi saat menyimpan.' : 'Hanya owner yang bisa mengubah PIN void POS.'}</div></div>
  <div style="display:flex;justify-content:flex-end;gap:8px">
  <button class="btn" onclick="PAGES['pos-void-pin']().then(h=>document.getElementById('page-area').innerHTML=h)">Reset</button>
  <button class="btn btn-primary" onclick="saveVoidPin()" ${canOpenVoidPin ? '' : 'disabled'}>Simpan PIN Void</button>

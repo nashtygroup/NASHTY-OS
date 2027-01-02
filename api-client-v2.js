@@ -302,6 +302,12 @@ async function cloudSettings() {
   if (settingsResult.error) throw settingsResult.error;
   if (outletResult.error) throw outletResult.error;
   const settings = applyCloudOutletFeeSettings(mergeCloudSettings(settingsResult.data || []), outletResult.data);
+  // The void PIN itself is never sent to the browser; only whether one is set.
+  delete settings.voidPin;
+  try {
+    const { data: voidPinSet, error: voidPinError } = await CLOUD.client.rpc('void_pin_configured');
+    if (!voidPinError) settings.voidPinSet = Boolean(voidPinSet);
+  } catch (_) {}
   window.NashtyPayments?.remember(settings.paymentMethods);
   return { success: true, settings, paymentMethods: Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [] };
 }
@@ -339,7 +345,36 @@ async function normalizeCloudOrders(orders) {
     else staffNames = new Map((data || []).map((staff) => [staff.id, staff.name]));
   }
 
-  return rows.map((order) => normalizeCloudOrder(order, staffNames));
+  const voids = await cloudVoidRecords(rows);
+  if (voids.size) {
+    const missing = [...new Set([...voids.values()].map((entry) => entry.requested_by_staff_id).filter((id) => id && !staffNames.has(id)))];
+    if (missing.length) {
+      const { data, error } = await CLOUD.client.from('staff_profiles').select('id,name').in('id', missing);
+      if (!error) for (const staff of data || []) staffNames.set(staff.id, staff.name);
+    }
+  }
+  return rows.map((order) => {
+    const normalized = normalizeCloudOrder(order, staffNames);
+    const entry = voids.get(order.id);
+    if (entry) {
+      normalized.void_by_name = staffNames.get(entry.requested_by_staff_id) || '';
+      normalized.void_reason = entry.reason || '';
+    }
+    return normalized;
+  });
+}
+
+// Who voided each voided order, from the refunds table. A failed read only hides the names.
+async function cloudVoidRecords(rows) {
+  const voidedIds = rows.filter((order) => order.order_status === 'voided').map((order) => order.id).filter(Boolean);
+  const records = new Map();
+  if (!voidedIds.length || !CLOUD?.client) return records;
+  const { data, error } = await CLOUD.client.from('refunds')
+    .select('order_id,kind,reason,requested_by_staff_id,created_at')
+    .in('order_id', voidedIds).eq('kind', 'void');
+  if (error) { console.warn('Gagal memuat pelaku void:', error); return records; }
+  for (const entry of data || []) records.set(entry.order_id, entry);
+  return records;
 }
 
 async function cloudDashboard(url) {
@@ -583,11 +618,17 @@ async function cloudShiftCashPreview(shiftId) {
 
   const openingCash = normalizeShiftMoney(shift.opening_cash);
   const pettyCash = normalizeShiftMoney(shift.petty_cash);
+  // Cash given back for orders of closed shifts (kas keluar).
+  let cashOut = 0;
+  const { data: movements, error: movementsError } = await CLOUD.client
+    .from('shift_cash_movements').select('amount').eq('shift_id', shiftId).eq('kind', 'cash_out');
+  if (!movementsError) cashOut = (movements || []).reduce((sum, row) => sum + normalizeShiftMoney(row.amount), 0);
   return {
     openingCash,
     pettyCash,
     cashCollected: normalizeShiftMoney(cashCollected),
-    expectedCash: openingCash + cashCollected + pettyCash,
+    cashOut,
+    expectedCash: openingCash + cashCollected + pettyCash - cashOut,
     startedAt: shift.started_at,
     staffId: shift.staff_id,
   };
@@ -1774,10 +1815,11 @@ const API = {
       });
     },
 
-    async void(id, reason, voidBy, managerPin) {
+    async void(id, reason, voidBy, managerPin, approvalId = null) {
       if (CLOUD) {
+        // The server records the staff signed in on this terminal as the one who voids.
         const result = await CLOUD.invoke('reverse-order', {
-          orderId: id, type: 'void', reason, voidPin: managerPin,
+          orderId: id, type: 'void', reason, voidPin: managerPin, ...(approvalId ? { approvalId } : {}),
         }, newIdempotencyKey());
         return { success: true, refund: result };
       }

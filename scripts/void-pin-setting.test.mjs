@@ -25,7 +25,7 @@ test('Backoffice has a dedicated POS void PIN section without echoing the old va
   assert.match(backofficePos, /API\.settings\.update\(\{ voidPin \}\)/);
   assert.match(backofficePos, /window\.NashtyCloud\?\.staffRole\?\.\(\)/);
   assert.match(backofficePos, /const canOpenVoidPin = isOwner \|\| Boolean\(window\.NashtyCloud\?\.enabled\)/);
-  assert.match(backofficePos, /placeholder="\$\{settings\.voidPin \? 'PIN void sudah diset' : '4-8 digit'\}"/);
+  assert.match(backofficePos, /placeholder="\$\{settings\.voidPinSet \|\| settings\.voidPin \? 'PIN void sudah diset' : '4-8 digit'\}"/);
   assert.doesNotMatch(backofficePos, /id="voidPin"[^>]*value="\$\{settings\.voidPin/);
 });
 

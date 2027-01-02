@@ -31,6 +31,12 @@
         }
       }
       const { sub, disc, tax, svc, grand, taxRate, serviceRate } = calcT();
+      if (typeof discountNeedsManager === 'function' && discountNeedsManager(disc, sub) && !discountApproved(disc)) {
+        // The cart changed after the discount was approved, or the approval is missing.
+        toast('Diskon di atas 20% perlu PIN manager. Atur ulang diskonnya.', 'err');
+        if (typeof showDiscModal === 'function') showDiscModal();
+        return;
+      }
 
       // Payment methods per spec
       const PMS_ALL = [
@@ -277,6 +283,7 @@
         paymentStatus: isOpenBill ? 'pending' : 'paid',
         subtotal: sub,
         discount: disc,
+        discountApprovalId: (typeof discountNeedsManager === 'function' && discountNeedsManager(disc, sub) && discountApproval) ? discountApproval.approvalId : null,
         tax: tax,
         serviceCharge: svc,
         total: grand,
@@ -504,7 +511,7 @@
       shareReceipt(selTxn, type);
     }
     function newOrder() {
-      document.getElementById('mo-ok')?.remove(); cart = []; discount = 0; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1;
+      document.getElementById('mo-ok')?.remove(); cart = []; discount = 0; discountApproval = null; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1;
       document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
       resetOrderType();
