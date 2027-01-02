@@ -70,19 +70,19 @@ window.openUserModal = function(role, id = '') {
     <div class="modal" onclick="event.stopPropagation()">
       <div class="modal-h">
         <div class="modal-t">${id ? 'Edit ' + roleTitle : 'Tambah ' + roleTitle + ' Baru'}</div>
-        <div class="modal-x" onclick="document.getElementById('mod-user').remove()"></div>
+        <button type="button" class="modal-x" aria-label="Tutup" onclick="document.getElementById('mod-user').remove()">x</button>
       </div>
       <div class="modal-b">
-        <div class="fld"><label>Nama Lengkap *</label><input id="u-name" value="${u.name}" placeholder="Nama lengkap"></div>
+        <div class="fld"><label>Nama Lengkap *</label><input id="u-name" value="${escHtml(u.name)}" placeholder="Nama lengkap"></div>
         <div class="form-grid form-2">
-          <div class="fld"><label>Nomor Telepon *</label><input id="u-phone" value="${u.phone || ''}" placeholder="08xxxxxxxxxx"></div>
-          <div class="fld"><label>Email</label><input id="u-email" type="email" value="${u.email || ''}" placeholder="opsional"></div>
+          <div class="fld"><label>Nomor Telepon *</label><input id="u-phone" value="${escHtml(u.phone || '')}" placeholder="08xxxxxxxxxx"></div>
+          <div class="fld"><label>Email</label><input id="u-email" type="email" value="${escHtml(u.email || '')}" placeholder="opsional"></div>
         </div>
         <div class="form-grid form-2">
           <div class="fld"><label>PIN POS *</label><input id="u-pin" type="password" maxlength="4" placeholder="4 digit" value=""><div class="fld-hint">${id ? 'Isi jika ingin merubah PIN' : '4 digit angka'}</div></div>
           ${!isOwner ? `<div class="fld"><label>Outlet</label><select id="u-outlet">
             <option value="all">Pilih Outlet</option>
-            ${outletsData.map(o => `<option value="${o.id}" ${u.outlet_id === o.id ? 'selected' : ''}>${o.name}</option>`).join('')}
+            ${outletsData.map(o => `<option value="${o.id}" ${u.outlet_id === o.id ? 'selected' : ''}>${escHtml(o.name)}</option>`).join('')}
           </select></div>` : ''}
         </div>
       </div>
@@ -109,11 +109,11 @@ PAGES.owners = async () => {
  <tbody>${usersData.length === 0 ? '<tr><td colspan="5" style="text-align:center">Belum ada owner</td></tr>' : usersData.map(o=>`
  <tr>
  <td><div style="display:flex;align-items:center;gap:10px">
- <div style="width:34px;height:34px;border-radius:50%;background:var(--orL);color:var(--or);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${o.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
- <span class="bold">${o.name}</span>
+ <div style="width:34px;height:34px;border-radius:50%;background:var(--orL);color:var(--or);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${escHtml(o.name.split(' ').map(w=>w[0]).slice(0,2).join(''))}</div>
+ <span class="bold">${escHtml(o.name)}</span>
  </div></td>
- <td>${o.email || '—'}</td>
- <td class="mono">${o.phone || '—'}</td>
+ <td>${escHtml(o.email || '—')}</td>
+ <td class="mono">${escHtml(o.phone || '—')}</td>
  <td><span class="badge ${o.status==='active'?'badge-green':'badge-red'}">${o.status==='active'?'Aktif':'Nonaktif'}</span></td>
  <td><div style="display:flex;gap:5px">
  <button class="btn btn-sm" onclick="openUserModal('owner', '${o.id}')">${ico('edit')} Edit</button>
@@ -142,11 +142,11 @@ PAGES.managers = async () => {
  <tbody>${usersData.length === 0 ? '<tr><td colspan="6" style="text-align:center">Belum ada manager</td></tr>' : usersData.map(m=>`
  <tr>
  <td><div style="display:flex;align-items:center;gap:10px">
- <div style="width:34px;height:34px;border-radius:50%;background:var(--blL);color:var(--bl);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${m.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
- <span class="bold">${m.name}</span>
+ <div style="width:34px;height:34px;border-radius:50%;background:var(--blL);color:var(--bl);font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${escHtml(m.name.split(' ').map(w=>w[0]).slice(0,2).join(''))}</div>
+ <span class="bold">${escHtml(m.name)}</span>
  </div></td>
- <td>${m.email || '—'}</td>
- <td class="mono">${m.phone || '—'}</td>
+ <td>${escHtml(m.email || '—')}</td>
+ <td class="mono">${escHtml(m.phone || '—')}</td>
  <td><span class="badge badge-blue">${m.outlet_name || 'Semua Outlet'}</span></td>
  <td><span class="badge ${m.status==='active'?'badge-green':'badge-red'}">${m.status==='active'?'Aktif':'Nonaktif'}</span></td>
  <td><div style="display:flex;gap:5px">
@@ -176,10 +176,10 @@ PAGES.cashiers = async () => {
  <tbody>${usersData.length === 0 ? '<tr><td colspan="6" style="text-align:center">Belum ada kasir</td></tr>' : usersData.map(c=>`
  <tr>
  <td><div style="display:flex;align-items:center;gap:10px">
- <div style="width:34px;height:34px;border-radius:50%;background:${c.status==='active'?'var(--gnL)':'var(--sf3)'};color:${c.status==='active'?'var(--gn)':'var(--txt3)'};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${c.name.split(' ').map(w=>w[0]).slice(0,2).join('')}</div>
- <div><div class="bold">${c.name}</div><div style="font-size:11px;color:var(--txt3)">${c.email||'—'}</div></div>
+ <div style="width:34px;height:34px;border-radius:50%;background:${c.status==='active'?'var(--gnL)':'var(--sf3)'};color:${c.status==='active'?'var(--gn)':'var(--txt3)'};font-weight:800;font-size:13px;display:flex;align-items:center;justify-content:center">${escHtml(c.name.split(' ').map(w=>w[0]).slice(0,2).join(''))}</div>
+ <div><div class="bold">${escHtml(c.name)}</div><div style="font-size:11px;color:var(--txt3)">${escHtml(c.email||'—')}</div></div>
  </div></td>
- <td class="mono">${c.phone || '—'}</td>
+ <td class="mono">${escHtml(c.phone || '—')}</td>
  <td><span class="badge badge-gray">••••</span></td>
  <td><span class="badge badge-blue">${c.outlet_name || 'Semua Outlet'}</span></td>
  <td><span class="badge ${c.status==='active'?'badge-green':'badge-red'}">${c.status==='active'?'Aktif':'Nonaktif'}</span></td>

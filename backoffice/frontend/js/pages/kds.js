@@ -36,7 +36,7 @@ PAGES['kds-time'] = async () => {
       <tbody>
         ${categories.map(c => `
         <tr>
-          <td class="bold">${c.name}</td>
+          <td class="bold">${escHtml(c.name)}</td>
           <td>${c.productCount.toLocaleString('id-ID')}</td>
           <td class="mono">${c.avgPrepToday ? c.avgPrepToday.toFixed(1) + ' mnt' : '—'}</td>
           <td>${c.totalItemsToday.toLocaleString('id-ID')}</td>
@@ -60,7 +60,7 @@ PAGES['kds-time'] = async () => {
           <div class="modal-t">Ubah Target Production Time</div>
           <div class="card-sub">${catName}</div>
         </div>
-        <div class="modal-x" onclick="document.getElementById('mod-production-time').remove()"></div>
+        <button type="button" class="modal-x" aria-label="Tutup" onclick="document.getElementById('mod-production-time').remove()">x</button>
       </div>
       <form class="modal-b" onsubmit="saveProductionTime(event, '${catId}')">
         <div class="fld">
@@ -130,13 +130,13 @@ PAGES['kds-time'] = async () => {
       <tbody>
       ${categories.length === 0 ? '<tr><td colspan="6" style="text-align:center">Belum ada kategori</td></tr>' : categories.map(c => `
       <tr>
-        <td class="bold">${c.name}</td>
+        <td class="bold">${escHtml(c.name)}</td>
         <td><span class="badge badge-blue">${c.avgTime} menit</span></td>
         <td><span class="badge badge-green">0 – ${Math.round(c.avgTime * 0.8)} mnt</span></td>
         <td><span class="badge badge-yellow">${Math.round(c.avgTime * 0.8)} – ${c.avgTime} mnt</span></td>
         <td><span class="badge badge-red">> ${c.avgTime} mnt</span></td>
         <td>
-          <button class="btn btn-sm" onclick="openProductionTimeModal('${c.id}','${encodeURIComponent(c.name)}',${c.avgTime})">${ico('edit')} Ubah Target</button>
+          <button class="btn btn-sm" onclick="openProductionTimeModal('${c.id}','${encArg(c.name)}',${c.avgTime})">${ico('edit')} Ubah Target</button>
         </td>
       </tr>`).join('')}
       </tbody>
@@ -157,12 +157,14 @@ PAGES['kds-alerts'] = async () => {
   const alertFlash = settings.kds_alert_flash !== false;
   const alertEscalation = settings.kds_alert_escalation !== false;
   const alertInterval = settings.kds_alert_interval || 1;
+  const kdsEnabled = settings.kdsEnabled !== false;
 
   window.saveKdsAlerts = async function() {
     const btn = document.getElementById('btn-save-alerts');
     btn.disabled = true; btn.textContent = 'Menyimpan...';
     try {
       await API.settings.update({
+        kdsEnabled: document.getElementById('cb-kds-enabled').checked,
         kds_alert_sound: document.getElementById('cb-sound').checked,
         kds_alert_flash: document.getElementById('cb-flash').checked,
         kds_alert_escalation: document.getElementById('cb-escalation').checked,
@@ -176,11 +178,15 @@ PAGES['kds-alerts'] = async () => {
   };
 
   return `
-<div class="ph"><div class="ph-title">Alert Settings</div><div class="ph-sub">Konfigurasi notifikasi dan peringatan keterlambatan di KDS</div></div>
+<div class="ph"><div class="ph-title">KDS Settings</div><div class="ph-sub">Konfigurasi notifikasi dan peringatan keterlambatan di KDS</div></div>
 <div class="two-equal">
   <div class="card">
     <div class="card-h"><div class="card-t">Pengaturan Visual & Suara</div></div>
     <div class="card-b" style="display:flex;flex-direction:column;gap:10px">
+      <div class="toggle-row">
+        <div class="toggle-info"><div class="tl">KDS Aktif</div><div class="ts">Order POS masuk ke antrean dapur. Order POS langsung selesai saat KDS dimatikan.</div></div>
+        <label class="toggle"><input type="checkbox" id="cb-kds-enabled" ${kdsEnabled?'checked':''}><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
+      </div>
       <div class="toggle-row">
         <div class="toggle-info"><div class="tl">Suara Order Baru</div><div class="ts">Bunyi notifikasi saat pesanan masuk ke KDS</div></div>
         <label class="toggle"><input type="checkbox" id="cb-sound" ${alertSound?'checked':''}><div class="toggle-track"></div><div class="toggle-thumb"></div></label>
@@ -254,7 +260,7 @@ PAGES['kds-analytics'] = async () => {
       ${a.fastestProducts.length === 0 ? '<tr><td colspan="5" style="text-align:center">Belum ada data</td></tr>' : a.fastestProducts.map((p, i) => `
       <tr>
         <td><span class="badge badge-green">${i+1}</span></td>
-        <td class="bold">${p.name}</td>
+        <td class="bold">${escHtml(p.name)}</td>
         <td class="mono">${formatTime(p.avg_prep_minutes * 60)}</td>
         <td class="mono">${p.production_time || 0} mnt</td>
         <td>${p.orders_count}</td>
@@ -270,7 +276,7 @@ PAGES['kds-analytics'] = async () => {
       ${a.slowestProducts.length === 0 ? '<tr><td colspan="5" style="text-align:center">Belum ada data</td></tr>' : a.slowestProducts.map((p, i) => `
       <tr>
         <td><span class="badge badge-red">${i+1}</span></td>
-        <td class="bold">${p.name}</td>
+        <td class="bold">${escHtml(p.name)}</td>
         <td class="mono">${formatTime(p.avg_prep_minutes * 60)}</td>
         <td class="mono">${p.production_time || 0} mnt</td>
         <td>${p.orders_count}</td>

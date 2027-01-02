@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 
 const config = window.NashtyConfig?.values ?? {};
 const enabled = Boolean(config.supabaseUrl && config.supabasePublishableKey);
+const edgeFunctionProxyBaseUrl = typeof config.edgeFunctionProxyBaseUrl === 'string' ? config.edgeFunctionProxyBaseUrl.replace(/\/$/, '') : '';
 const client = enabled ? createClient(config.supabaseUrl, config.supabasePublishableKey, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
 }) : null;
@@ -10,6 +11,12 @@ const staffRoleKey = 'nashty_staff_role';
 const staffLastActiveKey = 'nashty_staff_last_active_at';
 const staffExpiresKey = 'nashty_staff_expires_at';
 const STAFF_IDLE_MS = 60 * 60 * 1000;
+// A wrong manager or void PIN, a refused discount or a void that needs a manager is an answer
+// for the cashier, not a broken sign-in, so it must not sign the cashier out.
+const KEEP_SESSION_CODES = new Set(['42501', 'PIN_INVALID', 'STAFF_LOCKED', 'MANAGER_REQUIRED', 'APPROVAL_FAILED']);
+function sessionRejected(cause) {
+  return cause.status === 401 || (cause.status === 403 && !KEEP_SESSION_CODES.has(cause.code));
+}
 let staffExpiryTimer = null;
 
 function normalizeOrderType(value) {
@@ -108,17 +115,48 @@ async function invoke(name, body, idempotencyKey) {
   const token = staffToken();
   if (token) headers['x-staff-session'] = token;
   if (idempotencyKey) headers['x-idempotency-key'] = idempotencyKey;
+  if (edgeFunctionProxyBaseUrl) {
+    const { data: auth, error: authError } = await requireClient().auth.getSession();
+    if (authError || !auth.session?.access_token) throw new Error('Terminal authentication is required');
+    const response = await fetch(`${edgeFunctionProxyBaseUrl}/${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: {
+        ...headers,
+        authorization: `Bearer ${auth.session.access_token}`,
+        apikey: config.supabasePublishableKey,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      const cause = new Error(payload?.error?.message || payload?.message || 'Edge Function request failed');
+      cause.name = 'FunctionsError';
+      cause.status = response.status;
+      cause.code = payload?.error?.code;
+      cause.details = payload?.error?.details;
+      if (sessionRejected(cause)) clearStaffSession();
+      throw cause;
+    }
+    return payload?.data ?? payload;
+  }
   const { data, error } = await requireClient().functions.invoke(name, { body, headers });
   if (error) {
     let message = error.message || 'Edge Function request failed';
+    let code;
+    let errorDetails;
     try {
       const details = await error.context?.clone?.().json?.();
       message = details?.error?.message || details?.message || message;
+      code = details?.error?.code;
+      errorDetails = details?.error?.details;
     } catch (_) {}
     const cause = new Error(message);
     cause.name = error.name || 'FunctionsError';
     cause.status = error.context?.status;
-    if (cause.status === 401 || cause.status === 403) clearStaffSession();
+    cause.code = code;
+    cause.details = errorDetails;
+    if (sessionRejected(cause)) clearStaffSession();
     throw cause;
   }
   return data?.data ?? data;
@@ -159,12 +197,16 @@ window.NashtyCloud = Object.freeze({
     return result;
   },
   invoke,
+  // Asks a manager's own PIN on this terminal. Returns { approvalId, maxAmount, managerStaffId }.
+  managerApproval({ purpose, managerStaffId, pin, maxAmount, reason, orderId = null }) {
+    return invoke('manager-approval', { purpose, managerStaffId, pin, maxAmount, reason, ...(orderId ? { orderId } : {}) });
+  },
   moduleAction(action, payload = {}) {
     return invoke('module-data', { action, payload });
   },
   async getKdsOrders() {
     const { data, error } = await requireClient().from('orders')
-      .select('id,order_number,order_type,table_number,created_at,order_status,staff_id,order_items(id,product_name,quantity,notes,kitchen_status,order_item_modifiers(option_name,unit_price,quantity,kind,group_name))')
+      .select('id,order_number,order_type,table_number,created_at,order_status,staff_id,order_items(id,product_id,product_name,quantity,notes,kitchen_status,products(production_time_minutes),order_item_modifiers(option_name,unit_price,quantity,kind,group_name))')
       .in('order_status', ['confirmed', 'preparing', 'ready']).order('created_at');
     if (error) throw error;
     return (data ?? []).map((order) => ({
@@ -177,6 +219,7 @@ window.NashtyCloud = Object.freeze({
         ...item,
         product_name: item.product_name || 'Item',
         quantity: Number(item.quantity) || 1,
+        production_time: Number(item.products?.production_time_minutes) || 10,
         modifiers: (item.order_item_modifiers || []).map((modifier) => ({
           optionName: modifier.option_name,
           groupName: modifier.group_name,

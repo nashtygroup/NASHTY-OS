@@ -1,6 +1,6 @@
 # NASHTY Financial and Operational Formulas
 
-Last updated: 2026-06-30
+Last updated: 2026-07-18
 
 This document is the reference for every calculation that affects POS, KDS, Backoffice, CRM, and Cost. Supabase/PostgreSQL is the production source of truth. SQLite/Express mirrors these formulas for local development and rollback.
 
@@ -74,7 +74,9 @@ Void sales are excluded from revenue reports when `order_status in ('voided', 'c
 
 ## Shift and Z Report
 
-Authoritative path: `public.manage_shift_command` and `public.shift_reports`.
+Authoritative paths: `public.manage_shift_command`, `public.shift_reports`, and the outlet-scoped `public.get_shift_history` read RPC.
+
+Every cloud POS order must reference an open shift for the same tenant, outlet, staff, and—when the shift is terminal-bound—terminal device. Order creation locks that shift row before inserting the order. Current reports are always scoped by `orders.shift_id`; they must never fall back to all orders from the same calendar day.
 
 | Term | Formula | Source Variables | Stored In | Used By |
 |---|---:|---|---|---|
@@ -92,6 +94,8 @@ Authoritative path: `public.manage_shift_command` and `public.shift_reports`.
 | Variance | `closing_cash - expected_cash` | Cash count input, expected cash | `shift_reports.variance`, `shifts.variance` | POS close report |
 
 Important: `petty_cash` is remaining cash-change float at close. If cash is removed during the shift through `adjustPettyCash`, the shift stores the remaining amount, not the original amount.
+
+Closed-shift history returns at most the latest seven shifts. It uses immutable `shift_reports` values when a close snapshot exists; legacy closed shifts without a snapshot are labeled `report_status = 'reconstructed'` and derive operational totals from rows tied to the same `shift_id`.
 
 ## Backoffice Dashboard and Reports
 
@@ -147,7 +151,7 @@ products.margin = products.price - products.total_hpp
 
 ## Cost Module Settings and Platform Profit
 
-Cost UI preview formulas live in `cost/frontend/app.js`.
+Cost UI preview formulas live in `docs/nashty-cost-main/src/pages/MenuPage.tsx`; setting defaults and Supabase mapping live in `docs/nashty-cost-main/src/lib/services.ts`. `cost/frontend/assets/` is generated deploy output.
 
 | Term | Formula | Source Variables | Used By |
 |---|---:|---|---|
@@ -156,10 +160,21 @@ Cost UI preview formulas live in `cost/frontend/app.js`.
 | Labor amount | `hpp_bahan * labor_percent / 100` | `cost.settings.labor` | Cost menu editor |
 | Other cost amount | `hpp_bahan * other_cost_percent / 100` | `cost.settings.biayaLain` | Cost menu editor |
 | Total HPP | `hpp_bahan + included_overhead + included_labor + included_other_cost` | Toggle states and settings | Cost menu save |
-| Platform commission | `sale_price * commission_percent / 100` | Cost settings platform commission | Platform profitability preview |
+| Platform commission | `sale_price * commission_percent / 100 + fixed_transaction_fee` | Cost settings platform commission and transaction fee | Platform profitability preview |
 | Platform net | `sale_price - commission` | Sale price, commission | Platform preview |
 | Platform profit | `platform_net - total_hpp` | Platform net, total HPP | Platform preview |
 | Effective food cost | `total_hpp / platform_net * 100` | Total HPP, platform net | Platform risk display |
+
+Current transaction fee settings:
+
+| Method | Fee |
+|---|---:|
+| GrabFood | `20%` |
+| ShopeeFood | `20%` |
+| GoFood | `20% + Rp 1,000 per transaction` |
+| QRIS | `0.7%` |
+| Debit BCA | `0.15%` |
+| Debit Non-BCA | `1%` |
 
 ## CRM and Loyalty
 
@@ -241,6 +256,7 @@ flowchart TD
 - `sum(payments.amount - payments.change_amount) = orders.total` at order creation.
 - `shift_reports.net_collected = sum(payment_breakdown values)`.
 - `shift_reports.expected_cash = opening_cash + payment_breakdown['tunai'] + petty_cash`.
+- Every POS order has a valid active `shift_id`; current and historical reports never mix orders from another shift.
 - `crm_customers.total_spent` and CRM projected spending must use refund-adjusted POS net totals.
 - `products.cost_amount` must match the active menu recipe HPP when Cost owns the menu.
 - Local SQLite schema must include Cost HPP columns used by reports.

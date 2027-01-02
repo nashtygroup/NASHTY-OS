@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const migrationUrl = new URL('../supabase/migrations/0005_create_order_command.sql', import.meta.url);
 const guestMigrationUrl = new URL('../supabase/migrations/0018_order_guest_count.sql', import.meta.url);
+const openBillMigrationUrl = new URL('../supabase/migrations/0041_create_order_open_bill_support.sql', import.meta.url);
 
 test('daily outlet order numbering is server-owned and concurrency safe', async () => {
   const sql = await readFile(migrationUrl, 'utf8');
@@ -50,6 +51,19 @@ test('POS orders with customer phone are linked into CRM', async () => {
   assert.match(sql, /insert into public\.crm_point_transactions/i);
   assert.match(sql, /crmCustomerId/i);
   assert.match(sql, /crmPointsEarned/i);
+});
+
+test('create order accepts camelCase memberId and validates active tenant member', async () => {
+  const sql = await readFile(openBillMigrationUrl, 'utf8');
+
+  assert.match(sql, /p_order ->> 'memberId'/i);
+  assert.match(sql, /from public\.members m/i);
+  assert.match(sql, /m\.tenant_id = v_tenant_id/i);
+  assert.match(sql, /m\.id = v_member_id/i);
+  assert.match(sql, /m\.status = 'active'/i);
+  assert.match(sql, /m\.deleted_at is null/i);
+  assert.match(sql, /member_id/i);
+  assert.match(sql, /v_member_id/i);
 });
 
 test('idempotency binds one payload to one key and returns the completed response', async () => {

@@ -28,9 +28,9 @@
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
     function clearCart() {
-      cart = []; discount = 0; curMember = null; curMemberPhone = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
+      cart = []; discount = 0; discountApproval = null; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1; document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
-      document.getElementById('tbl-no').value = '';
+      resetOrderType();
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
     function chgGuest(delta) {
@@ -45,19 +45,76 @@
       const m = { 'dine': '', 'take': 'Take Away', 'gofood': 'GoFood', 'grabfood': 'GrabFood', 'shopee': 'ShopeeFood' };
       document.getElementById('tbl-no').value = m[t] || '';
     }
+    function resetOrderType() {
+      orderType = 'dine';
+      document.querySelectorAll('.obt').forEach(b => b.classList.remove('act'));
+      document.querySelector('[data-order-type="dine"]')?.classList.add('act');
+      document.getElementById('tbl-no').value = '';
+    }
     function calcT() {
       const sub = cart.reduce((s, i) => s + i.p * i.qty, 0);
       const disc = Math.min(discount, sub); const base = sub - disc;
       const settings = window.POS_SETTINGS || { taxRate: 11, serviceCharge: 5, rounding: 'none' };
-      const taxRate = Number(settings.taxRate ?? 11);
-      const serviceRate = Number(settings.serviceCharge ?? 5);
+      const settingOn = (value, fallback = true) => value === undefined || value === null ? fallback : value !== false && value !== 'false' && value !== 0 && value !== '0';
+      const taxRate = settingOn(settings.taxEnabled, true) ? Number(settings.taxRate ?? 11) : 0;
+      const serviceRate = settingOn(settings.serviceChargeEnabled, settingOn(settings.service_charge_enabled, Number(settings.serviceCharge ?? 5) > 0)) ? Number(settings.serviceCharge ?? 5) : 0;
       const tax = Math.round(base * taxRate / 100);
       const svc = Math.round(base * serviceRate / 100);
       const rawGrand = base + tax + svc;
       const grand = settings.rounding === 'up' ? Math.ceil(rawGrand / 100) * 100 : Math.round(rawGrand);
       return { sub, disc, base, tax, svc, grand, taxRate, serviceRate };
     }
+    /* ── Cart kept on this device, so a sign-in that ends does not lose the order ── */
+    const CART_DRAFT_KEY = 'nashty_pos_cart_draft_v1';
+    const CART_DRAFT_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+    let cartDraftReady = false;
+    function saveCartDraft() {
+      if (!cartDraftReady) return;
+      try {
+        if (!cart.length) { localStorage.removeItem(CART_DRAFT_KEY); return; }
+        localStorage.setItem(CART_DRAFT_KEY, JSON.stringify({
+          savedAt: Date.now(),
+          outletId: (typeof API !== 'undefined' && API.session?.outletId) || null,
+          cart, discount, discountApproval, curMember, curMemberPhone, curMemberId, orderType, guestCount,
+          table: document.getElementById('tbl-no')?.value || '',
+        }));
+      } catch (e) {}
+    }
+    function clearCartDraft() {
+      try { localStorage.removeItem(CART_DRAFT_KEY); } catch (e) {}
+    }
+    function restoreCartDraft() {
+      cartDraftReady = true;
+      if (cart.length) { saveCartDraft(); return false; }
+      let draft = null;
+      try { draft = JSON.parse(localStorage.getItem(CART_DRAFT_KEY) || 'null'); } catch (e) {}
+      if (!draft || !Array.isArray(draft.cart) || !draft.cart.length) return false;
+      const outletId = (typeof API !== 'undefined' && API.session?.outletId) || null;
+      if (Date.now() - Number(draft.savedAt || 0) > CART_DRAFT_MAX_AGE_MS || (draft.outletId && outletId && draft.outletId !== outletId)) {
+        clearCartDraft();
+        return false;
+      }
+      // Items removed from the menu or sold out since then are left out.
+      cart = draft.cart.filter(item => item && MENU.some(m => m.id === item.id && !m.sold) && Number(item.qty) > 0);
+      if (!cart.length) { clearCartDraft(); return false; }
+      discount = Number(draft.discount) || 0;
+      discountApproval = draft.discountApproval || null;
+      curMember = draft.curMember || null; curMemberPhone = draft.curMemberPhone || null; curMemberId = draft.curMemberId || null;
+      guestCount = Math.max(1, Math.min(99, Number(draft.guestCount) || 1));
+      if (curMember) {
+        const lbl = document.getElementById('mem-lbl'); if (lbl) lbl.textContent = curMember;
+        document.getElementById('mem-pill')?.classList.add('on');
+      }
+      const typeBtn = document.querySelector('[data-order-type="' + (draft.orderType || 'dine') + '"]');
+      if (typeBtn) setType(draft.orderType, typeBtn);
+      const tbl = document.getElementById('tbl-no'); if (tbl && typeof draft.table === 'string') tbl.value = draft.table;
+      renderCart(); renderMenu(document.getElementById('msearch')?.value || '');
+      if (typeof toast === 'function') toast('Keranjang sebelumnya dikembalikan', 'info');
+      return true;
+    }
+
     function renderCart() {
+      saveCartDraft();
       const el = document.getElementById('cart-items');
       const totEl = document.getElementById('cart-tots');
       const subRow = document.getElementById('sub-row');
@@ -79,26 +136,26 @@
         const noted = item.note && item.note.length > 0;
         d.innerHTML = `
       <div class="ci-info">
-        <div class="ci-name">${item.n}</div>
-        ${opts ? `<div class="ci-opts">${opts}</div>` : ''}
-        ${addonStr ? `<div class="ci-opts" style="color:var(--gn)">+${addonStr}</div>` : ''}
-        ${noted ? `<div class="ci-note-tag">${item.note}</div>` : ''}
+        <div class="ci-name">${escHtml(item.n)}</div>
+        ${opts ? `<div class="ci-opts">${escHtml(opts)}</div>` : ''}
+        ${addonStr ? `<div class="ci-opts" style="color:var(--gn)">+${escHtml(addonStr)}</div>` : ''}
+        ${noted ? `<div class="ci-note-tag">${escHtml(item.note)}</div>` : ''}
         <div class="ci-unitp">${fr(item.p)}</div>
         <div class="ci-totalp">${fr(item.p * item.qty)}</div>
       </div>
       <div class="ci-right">
         <div class="ci-qty">
-          <div class="qb mi" onclick="chgQty('${item.cartKey}',-1)">
+          <div class="qb mi" onclick="chgQty(decodeURIComponent('${encArg(item.cartKey)}'),-1)">
             ${item.qty === 1
             ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>'
             : '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'}
           </div>
           <span class="qnum">${item.qty}</span>
-          <div class="qb pl" onclick="chgQty('${item.cartKey}',1)">
+          <div class="qb pl" onclick="chgQty(decodeURIComponent('${encArg(item.cartKey)}'),1)">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           </div>
         </div>
-        <div class="ci-pencil${noted ? ' noted' : ''}" onclick="showItemNote('${item.cartKey}')">
+        <div class="ci-pencil${noted ? ' noted' : ''}" onclick="showItemNote(decodeURIComponent('${encArg(item.cartKey)}'))">
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
         </div>
       </div>`;
@@ -114,6 +171,8 @@
       const serviceLabel = document.getElementById('t-svc-label');
       if (taxLabel) taxLabel.textContent = `Pajak (${taxRate}%)`;
       if (serviceLabel) serviceLabel.textContent = `Service (${serviceRate}%)`;
+      if (taxLabel?.parentElement) taxLabel.parentElement.style.display = tax > 0 ? 'flex' : 'none';
+      if (serviceLabel?.parentElement) serviceLabel.parentElement.style.display = svc > 0 ? 'flex' : 'none';
       document.getElementById('t-tot').textContent = fr(grand);
       totEl.style.display = 'block'; subRow.style.display = 'flex';
       payBtn.disabled = false;
@@ -124,7 +183,7 @@
     function showItemNote(cartKey) {
       const item = cart.find(i => i.cartKey === cartKey); if (!item) return;
       const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-inote';
-      ov.innerHTML = `<div class="mo" style="width:340px"><div class="mo-h"><div class="mo-t">Catatan: ${item.n}</div><div class="mo-x" onclick="document.getElementById('mo-inote').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><textarea id="inote-v" style="width:100%;background:var(--sf2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px;font-size:14px;color:var(--txt);outline:none;font-family:var(--fn);resize:none;min-height:80px;transition:border .15s" placeholder="Contoh: tanpa bawang, extra sambal..." onfocus="this.style.borderColor='var(--or)'" onblur="this.style.borderColor='var(--brd)'">${item.note || ''}</textarea><button onclick="saveItemNote('${cartKey}')" style="width:100%;margin-top:10px;padding:12px;border-radius:10px;border:none;background:var(--or);color:#fff;font-size:14px;font-weight:700;cursor:pointer">Simpan Catatan</button></div></div>`;
+      ov.innerHTML = `<div class="mo" style="width:340px"><div class="mo-h"><div class="mo-t">Catatan: ${escHtml(item.n)}</div><div class="mo-x" onclick="document.getElementById('mo-inote').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div><div class="mo-b"><textarea id="inote-v" style="width:100%;background:var(--sf2);border:1px solid var(--brd);border-radius:9px;padding:10px 12px;font-size:14px;color:var(--txt);outline:none;font-family:var(--fn);resize:none;min-height:80px;transition:border .15s" placeholder="Contoh: tanpa bawang, extra sambal..." onfocus="this.style.borderColor='var(--or)'" onblur="this.style.borderColor='var(--brd)'">${escHtml(item.note || '')}</textarea><button onclick="saveItemNote(decodeURIComponent('${encArg(cartKey)}'))" style="width:100%;margin-top:10px;padding:12px;border-radius:10px;border:none;background:var(--or);color:#fff;font-size:14px;font-weight:700;cursor:pointer">Simpan Catatan</button></div></div>`;
       ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
       document.body.appendChild(ov);
       setTimeout(() => document.getElementById('inote-v')?.focus(), 100);

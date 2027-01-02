@@ -27,9 +27,9 @@
   border-radius: 18px;
   box-shadow: var(--sh2);
   animation: moIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  width: clamp(320px, 95vw, 900px);
-  max-width: 95vw;
-  height: min(80vh, 88vh);
+  width: clamp(320px, 98vw, 1080px);
+  max-width: 98vw;
+  height: min(640px, 94vh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -136,6 +136,36 @@
   color: var(--txt3);
   text-transform: uppercase;
   letter-spacing: 0.07em;
+}
+
+.payment-note-wrap {
+  flex-shrink: 0;
+}
+
+.payment-note-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--txt3);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  margin-bottom: 6px;
+}
+
+.payment-note-input {
+  width: 100%;
+  background: var(--sf2);
+  border: 1px solid var(--brd2);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: var(--txt);
+  outline: none;
+  font-family: var(--fn);
+  transition: border 0.15s;
+}
+
+.payment-note-input:focus {
+  border-color: var(--or);
 }
 
 .pm-grid {

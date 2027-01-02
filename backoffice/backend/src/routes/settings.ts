@@ -60,6 +60,12 @@ function saveReceiptSettings(tenantId: string, outletId: string, settings: Recor
   }
 }
 
+function saveKitchenReceiptSettings(tenantId: string, outletId: string, settings: Record<string, any>) {
+  for (const [key, value] of Object.entries(settings)) {
+    saveSetting(tenantId, outletId, key, value);
+  }
+}
+
 function saveTaxSettings(tenantId: string, outletId: string, settings: Record<string, any>) {
   for (const [key, value] of Object.entries(settings)) {
     saveSetting(tenantId, outletId, key, value);
@@ -129,12 +135,14 @@ router.post('/:outletId', (req, res) => {
 
     const paymentSettings: Record<string, any> = {};
     const receiptSettings: Record<string, any> = {};
+    const kitchenReceiptSettings: Record<string, any> = {};
     const taxSettings: Record<string, any> = {};
     const printerSettings: Record<string, any> = {};
     const generalSettings: Record<string, any> = {};
 
     for (const [key, value] of Object.entries(settings)) {
       if (key.startsWith('payment_')) paymentSettings[key] = value;
+      else if (key.startsWith('kitchenReceipt') || key.startsWith('kitchen_receipt_')) kitchenReceiptSettings[key] = value;
       else if (key.startsWith('receipt_')) receiptSettings[key] = value;
       else if (key.startsWith('tax_')) taxSettings[key] = value;
       else if (key.startsWith('printer_')) printerSettings[key] = value;
@@ -143,6 +151,7 @@ router.post('/:outletId', (req, res) => {
 
     savePaymentSettings(tenantId, outletId, paymentSettings);
     saveReceiptSettings(tenantId, outletId, receiptSettings);
+    saveKitchenReceiptSettings(tenantId, outletId, kitchenReceiptSettings);
     saveTaxSettings(tenantId, outletId, taxSettings);
     savePrinterSettings(tenantId, outletId, printerSettings);
     saveGeneralSettings(tenantId, outletId, generalSettings);
@@ -201,12 +210,14 @@ router.put('/:outletId', requireRole(['owner', 'manager']), (req, res) => {
     // Distribute settings to domain-specific handlers
     const paymentSettings: Record<string, any> = {};
     const receiptSettings: Record<string, any> = {};
+    const kitchenReceiptSettings: Record<string, any> = {};
     const taxSettings: Record<string, any> = {};
     const printerSettings: Record<string, any> = {};
     const generalSettings: Record<string, any> = {};
 
     for (const [key, value] of Object.entries(settings)) {
       if (key.startsWith('payment_')) paymentSettings[key] = value;
+      else if (key.startsWith('kitchenReceipt') || key.startsWith('kitchen_receipt_')) kitchenReceiptSettings[key] = value;
       else if (key.startsWith('receipt_')) receiptSettings[key] = value;
       else if (key.startsWith('tax_')) taxSettings[key] = value;
       else if (key.startsWith('printer_')) printerSettings[key] = value;
@@ -215,6 +226,7 @@ router.put('/:outletId', requireRole(['owner', 'manager']), (req, res) => {
 
     savePaymentSettings(tenantId, outletId, paymentSettings);
     saveReceiptSettings(tenantId, outletId, receiptSettings);
+    saveKitchenReceiptSettings(tenantId, outletId, kitchenReceiptSettings);
     saveTaxSettings(tenantId, outletId, taxSettings);
     savePrinterSettings(tenantId, outletId, printerSettings);
     saveGeneralSettings(tenantId, outletId, generalSettings);

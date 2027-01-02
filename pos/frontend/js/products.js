@@ -4,7 +4,7 @@
     function initCats() {
       const el = document.getElementById('cat-strip'); el.innerHTML = '';
       CATS.forEach(c => {
-        const cnt = MENU.filter(m => m.cat === c.id).length;
+        const cnt = c.id === 'fav' ? favorites.size : MENU.filter(m => m.cat === c.id).length;
         const b = document.createElement('button');
         b.className = 'cbt' + (c.id === curCat ? ' act' : '');
         b.setAttribute('data-cat', c.id);
@@ -40,9 +40,11 @@
       el.innerHTML = '';
       if (!items.length) { el.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:32px;color:var(--txt3);font-size:13px">Tidak ada menu ditemukan</div>'; return; }
       const OPTS_SVG = `<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`;
+      const STAR_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>';
       items.forEach(m => {
         const d = document.createElement('div');
         const isAddon = m.cat === 'addon';
+        const isFav = favorites.has(m.id);
         d.className = 'mcard' + (m.sold ? ' sold' : '') + (isAddon ? ' addon-c' : '');
         d.id = 'mc-card-' + m.id;
         const qty = cart.filter(i => i.id === m.id).reduce((s, i) => s + i.qty, 0);
@@ -52,15 +54,16 @@
         const textOnly = true;
         if (textOnly) d.classList.add('text-only');
 
-        d.innerHTML = (textOnly ? '' : '<div class="mc-img">'
+        d.innerHTML = '<button class="mc-star' + (isFav ? ' mc-star-on' : '') + '" type="button" aria-label="' + (isFav ? 'Hapus dari Favorit' : 'Tambah ke Favorit') + '" title="' + (isFav ? 'Hapus dari Favorit' : 'Tambah ke Favorit') + '" onclick=\'event.stopPropagation(); toggleFav(' + JSON.stringify(m.id) + ')\'>' + STAR_SVG + '</button>'
+          + (textOnly ? '' : '<div class="mc-img">'
           + '<div class="mc-ph"><div style="width:32px;height:32px">' + ico(m.ico, clr) + '</div><span>Foto produk</span></div>'
           + (m.sold ? '<div class="mc-sold-ov"><div class="mc-sold-b">Habis</div></div>' : '')
           + (qty > 0 ? '<div class="mc-qty-b">' + qty + '</div>' : '')
           + ((hasOpts || hasAddons) ? '<div class="mc-opts-b">' + OPTS_SVG + ' Opsi</div>' : '')
           + '</div>')
           + '<div class="mc-body">'
-          + '<div class="mc-name">' + m.n + '</div>'
-          + (textOnly ? '' : '<div class="mc-desc">' + (m.d || '') + '</div>')
+          + '<div class="mc-name">' + escHtml(m.n) + '</div>'
+          + (textOnly ? '' : '<div class="mc-desc">' + escHtml(m.d) + '</div>')
           + '<div class="mc-footer">'
           + '<div class="' + (isAddon ? 'mc-price-pu' : 'mc-price') + '" id="mc-price-' + m.id + '">' + fr(m.p) + '</div>'
           + (textOnly && qty > 0 ? '<div class="mc-qty-b" style="position:static">' + qty + '</div>' : '')

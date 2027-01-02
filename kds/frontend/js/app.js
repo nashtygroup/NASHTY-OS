@@ -18,7 +18,7 @@ async function fetchOrders() {
       const res = await API.settings.get();
       if (res && res.settings) {
         const s = res.settings;
-        if (s.kds_alert_sound !== undefined) CFG.soundEnabled = s.kds_alert_sound;
+        if (s.kds_alert_sound !== undefined) CFG.soundEnabled = settingBool(s.kds_alert_sound);
         if (s.kds_alert_flash !== undefined) CFG.flashEnabled = s.kds_alert_flash;
         if (s.kds_alert_escalation !== undefined) CFG.escalationEnabled = s.kds_alert_escalation;
         if (s.kds_alert_interval !== undefined) CFG.escalationInterval = s.kds_alert_interval;
@@ -60,7 +60,7 @@ async function fetchOrders() {
               mods: mods,
               addons: addons,
               note: it.notes || '',
-              pt: it.production_time || 10
+              pt: productionMinutes(it)
             };
           })
         };

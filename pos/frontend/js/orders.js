@@ -1,9 +1,42 @@
     /* ════════════════════════
        PAYMENT
     ════════════════════════ */
+    function paymentDeliveryOrderType(method) {
+      return ({ gofood: 'gofood', grabfood: 'grabfood', shopee: 'shopeefood' })[method] || '';
+    }
+    const PAYMENT_CARD_SVG = color => '<svg viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/></svg>';
+    // Active methods from Backoffice, drawn with the POS icons where one exists.
+    function activePaymentMethods(baseMethods, configuredMethods) {
+      const baseById = new Map(baseMethods.map(pm => [pm.id, pm]));
+      return window.NashtyPayments.catalog(configuredMethods)
+        .filter(pm => pm.status === 'active')
+        .map(pm => {
+          const base = baseById.get(pm.posId);
+          if (base) return { ...base, label: pm.name };
+          if (pm.builtin) return null;
+          return { id: pm.posId, label: escHtml(pm.name), color: pm.color, svg: PAYMENT_CARD_SVG(pm.color) };
+        })
+        .filter(Boolean);
+    }
+    // The request key of the sale on screen. Retrying the same sale reuses it, so it is stored once.
+    let checkoutAttempt = null;
     async function showPayModal() {
+      if (window.SHIFT_TAKEOVER) return toast('Tutup shift ' + window.SHIFT_TAKEOVER + ' dulu, lalu mulai shift baru untuk berjualan.', 'err');
       if (document.getElementById('pay-ov')) return;
+      if (window.NashtyCloud?.enabled && !window.POS_SETTINGS_READY) {
+        const synced = typeof loadPosSettings === 'function' ? await loadPosSettings() : false;
+        if (!synced) {
+          toast('Pengaturan POS belum sinkron. Coba refresh atau login ulang sebelum checkout.', 'err');
+          return;
+        }
+      }
       const { sub, disc, tax, svc, grand, taxRate, serviceRate } = calcT();
+      if (typeof discountNeedsManager === 'function' && discountNeedsManager(disc, sub) && !discountApproved(disc)) {
+        // The cart changed after the discount was approved, or the approval is missing.
+        toast('Diskon di atas 20% perlu PIN manager. Atur ulang diskonnya.', 'err');
+        if (typeof showDiscModal === 'function') showDiscModal();
+        return;
+      }
 
       // Payment methods per spec
       const PMS_ALL = [
@@ -20,7 +53,7 @@
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#3B82F6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="18" y="18" width="2" height="2"/><rect x="20" y="20" width="2" height="2"/></svg>'
         },
         {
-          id: 'bca', label: 'BCA', color: '#1E40AF',
+          id: 'bca', label: 'Debit BCA', color: '#1E40AF',
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#1E40AF" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="4" width="22" height="16" rx="2"/><line x1="1" y1="10" x2="23" y2="10"/><text x="5" y="19" font-size="5" fill="#1E40AF" stroke="none">BCA</text></svg>'
         },
         {
@@ -39,19 +72,16 @@
           id: 'shopee', label: 'ShopeeFood', color: '#EE4D2D', delivery: true,
           svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#EE4D2D" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2C8 2 5 5 5 9c0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>'
         },
+        {
+          id: 'openbill', label: 'Open Bill', color: '#F59E0B',
+          svg: '<svg viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l4 4v16H4V2h4z"/><path d="M16 2v5h5"/><path d="M8 12h8"/><path d="M8 16h5"/></svg>'
+        },
       ];
 
       let PMS = PMS_ALL;
       try {
         const configuredMethods = await API.settings.getPaymentMethods();
-        if (configuredMethods.length > 0) {
-          const activeNames = new Set(
-            configuredMethods
-              .filter(pm => pm.status === 'active')
-              .map(pm => String(pm.name || '').toLowerCase())
-          );
-          PMS = PMS_ALL.filter(pm => activeNames.has(pm.label.toLowerCase()));
-        }
+        PMS = activePaymentMethods(PMS_ALL, configuredMethods).concat(PMS_ALL.filter(pm => pm.id === 'openbill'));
       } catch (error) {
         console.warn('Gagal memuat metode pembayaran, menggunakan default:', error);
       }
@@ -67,9 +97,9 @@
         var mods = it.selectedOpts ? Object.values(it.selectedOpts).flat() : [];
         if (it.addonNames) mods = mods.concat(it.addonNames.split(', ').map(function (a) { return '+' + a; }));
         if (it.note) mods.push(it.note);
-        var modsStr = mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + mods.join(' · ') + '</div>' : '';
+        var modsStr = mods.length ? '<div style="font-size:11px;color:var(--or);margin-top:2px">' + escHtml(mods.join(' · ')) + '</div>' : '';
         sumItemsHtml += '<div class="sum-item">'
-          + '<div><div class="sum-item-n">' + it.n + '</div>'
+          + '<div><div class="sum-item-n">' + escHtml(it.n) + '</div>'
           + modsStr
           + '<div class="sum-item-q">' + it.qty + '&times; ' + fr(it.p) + '</div></div>'
           + '<div class="sum-item-p">' + fr(it.p * it.qty) + '</div></div>';
@@ -77,8 +107,8 @@
       var sumTotsHtml = '<div class="sum-tots">'
         + '<div class="sum-row"><span>Subtotal</span><span>' + fr(sub) + '</span></div>'
         + (disc > 0 ? '<div class="sum-row disc"><span>Diskon</span><span>- ' + fr(disc) + '</span></div>' : '')
-        + '<div class="sum-row"><span>Pajak ' + taxRate + '%</span><span>' + fr(tax) + '</span></div>'
-        + '<div class="sum-row"><span>Service ' + serviceRate + '%</span><span>' + fr(svc) + '</span></div>'
+        + (tax > 0 ? '<div class="sum-row"><span>Pajak ' + taxRate + '%</span><span>' + fr(tax) + '</span></div>' : '')
+        + (svc > 0 ? '<div class="sum-row"><span>Service ' + serviceRate + '%</span><span>' + fr(svc) + '</span></div>' : '')
         + '<div class="sum-row grand"><span>Total</span><span>' + fr(grand) + '</span></div>'
         + '</div>';
 
@@ -86,13 +116,10 @@
       var pmHtml = '';
       PMS.forEach(function (pm) {
         var act = (pm.id === PMS[0].id) ? ' act' : '';
-        var style = '';
-        var isLocked = pm.delivery && orderType === 'dine';
-        var lstyle = isLocked ? style + 'opacity:.3;cursor:not-allowed;pointer-events:none;' : style;
-        pmHtml += '<div class="pmb' + act + '" id="pmb-' + pm.id + '" onclick="selPm(\'' + pm.id + '\',' + grand + ')" style="' + lstyle + '">'
+        pmHtml += '<div class="pmb' + act + '" id="pmb-' + pm.id + '" onclick="selPm(\'' + pm.id + '\',' + grand + ')">'
           + '<div class="pmb-ico">' + pm.svg + '</div>'
           + '<div class="pmb-lbl">' + pm.label + '</div>'
-          + (isLocked ? '<div style="font-size:9px;color:rgba(255,255,255,.4);margin-top:2px;font-weight:600">Khusus Delivery</div>' : '')
+          + (pm.delivery ? '<div style="font-size:9px;color:rgba(255,255,255,.55);margin-top:2px;font-weight:600">Otomatis delivery</div>' : '')
           + '</div>';
       });
 
@@ -113,12 +140,12 @@
         + '<div class="pay-body">'
         + '<div class="pay-left">'
         + '<div class="pay-total-box"><div class="pay-total-lbl">Total Tagihan</div><div class="pay-total-amt">' + fr(grand) + '</div></div>'
-        + '<div class="pm-lbl">Metode Pembayaran</div>'
-        + '<div class="pm-grid" style="grid-template-columns:repeat(2,1fr)">' + pmHtml + '</div>'
-        + '<div id="delivery-note-wrap" style="display:none;margin-top:10px">'
-        + '<div style="font-size:10px;font-weight:700;color:var(--txt3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px">Catatan Driver / PIN</div>'
-        + '<input id="delivery-note-inp" type="text" placeholder="Contoh: nama driver, PIN loker..." style="width:100%;background:var(--sf2);border:1px solid var(--brd2);border-radius:9px;padding:9px 12px;font-size:13px;color:var(--txt);outline:none;font-family:var(--fn);transition:border .15s" onfocus="this.style.borderColor=\'var(--or)\'" onblur="this.style.borderColor=\'var(--brd2)\'">'
+        + '<div id="payment-note-wrap" class="payment-note-wrap">'
+        + '<div id="payment-note-label" class="payment-note-label">Catatan Pembayaran</div>'
+        + '<input id="payment-note-inp" class="payment-note-input" type="text" placeholder="Catatan opsional untuk transaksi ini...">'
         + '</div>'
+        + '<div class="pm-lbl">Metode Pembayaran</div>'
+        + '<div class="pm-grid" style="grid-template-columns:repeat(3,1fr)">' + pmHtml + '</div>'
         + '</div>'
         + '<div class="pay-mid">'
         + '<div style="flex:1;position:relative;display:flex;flex-direction:column;min-height:0">'
@@ -165,17 +192,20 @@
       document.querySelectorAll('.pmb').forEach(function (b) { b.classList.remove('act'); });
       if (btn_el) btn_el.classList.add('act');
 
-      var isDelivery = (id === 'gofood' || id === 'grabfood' || id === 'shopee');
+      var deliveryType = paymentDeliveryOrderType(id);
+      var isDelivery = !!deliveryType;
       var isCash = (id === 'cash');
+      var isOpenBill = id === 'openbill';
 
-      var dnw = document.getElementById('delivery-note-wrap');
+      var pnl = document.getElementById('payment-note-label');
+      var pni = document.getElementById('payment-note-inp');
       var npd = document.getElementById('pay-npd');
       var npdLock = document.getElementById('npd-lock');
       var ca = document.getElementById('cash-area');
       var btn = document.getElementById('btn-cfm');
 
-      // Delivery note field
-      if (dnw) dnw.style.display = isDelivery ? 'block' : 'none';
+      if (pnl) pnl.textContent = isDelivery ? 'Catatan Driver / PIN' : 'Catatan Pembayaran';
+      if (pni) pni.placeholder = isDelivery ? 'Nama driver, nomor driver, nomor telepon, PIN...' : 'Catatan opsional untuk transaksi ini...';
 
       // Numpad lock for non-cash methods
       if (npdLock) {
@@ -191,9 +221,15 @@
         if (ca) { ca.style.opacity = '1'; ca.style.display = 'block'; }
         var p = parseInt(cashIn || '0');
         if (btn) btn.disabled = p < tot;
+        if (btn) btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Konfirmasi';
+      } else if (isOpenBill) {
+        if (ca) { ca.style.opacity = '0.3'; }
+        if (btn) btn.disabled = false;
+        if (btn) btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l4 4v16H4V2h4z"/><path d="M16 2v5h5"/></svg> Simpan Open Bill';
       } else {
         if (ca) { ca.style.opacity = '0.3'; }
         if (btn) btn.disabled = false;
+        if (btn) btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Konfirmasi';
       }
     }
     function cashKey(k, tot) {
@@ -222,28 +258,39 @@
       var btn = document.getElementById('btn-cfm');
       if (btn) { btn.innerHTML = 'Memproses...'; btn.disabled = true; }
       
-      var paid = pmSel === 'cash' ? parseInt(cashIn || '0') : tot;
+      var isOpenBill = pmSel === 'openbill';
+      var paid = isOpenBill ? 0 : (pmSel === 'cash' ? parseInt(cashIn || '0') : tot);
       var chg = Math.max(0, paid - tot);
-      var delivNote = '';
-      var dni = document.getElementById('delivery-note-inp');
-      if (dni) delivNote = dni.value || '';
+      var paymentNote = '';
+      var pni = document.getElementById('payment-note-inp');
+      if (pni) paymentNote = (pni.value || '').trim();
 
-      var { sub, disc, tax, svc, grand } = calcT();
+      var { sub, disc, tax, svc, grand, taxRate, serviceRate } = calcT();
+      var effectiveOrderType = paymentDeliveryOrderType(pmSel) || orderType;
+      var isDineOrder = effectiveOrderType === 'dine';
+      var isDeliveryOrder = !!paymentDeliveryOrderType(pmSel);
+      var delivNote = isDeliveryOrder ? paymentNote : '';
+      var orderNote = [isDineOrder ? 'Jumlah tamu: ' + guestCount : '', (!isDeliveryOrder && paymentNote) ? paymentNote : ''].filter(Boolean).join(' | ') || null;
 
       const orderData = {
-        orderType: orderType,
-        tableNumber: document.getElementById('tbl-no')?.value || (orderType === 'dine' ? 'T01' : 'TAKE'),
+        shiftId: API.session.shiftId || null,
+        orderType: effectiveOrderType,
+        tableNumber: String(document.getElementById('tbl-no')?.value || '').trim() || (isDineOrder ? '' : 'TAKE'),
+        memberId: curMemberId || null,
         customerName: curMember || 'Guest',
         customerPhone: (typeof curMemberPhone !== 'undefined' ? curMemberPhone : null),
         paymentMethod: pmSel,
+        paymentStatus: isOpenBill ? 'pending' : 'paid',
         subtotal: sub,
         discount: disc,
+        discountApprovalId: (typeof discountNeedsManager === 'function' && discountNeedsManager(disc, sub) && discountApproval) ? discountApproval.approvalId : null,
         tax: tax,
         serviceCharge: svc,
         total: grand,
-        notes: orderType === 'dine' ? 'Jumlah tamu: ' + guestCount : null,
-        guestCount: orderType === 'dine' ? guestCount : 0,
-        payments: [{
+        notes: orderNote,
+        deliveryNote: isDineOrder ? null : (delivNote || null),
+        guestCount: isDineOrder ? guestCount : 0,
+        payments: isOpenBill ? [] : [{
            method: pmSel,
            amount: paid,
            change: chg
@@ -297,27 +344,40 @@
         })
       };
 
+      const fingerprint = JSON.stringify(orderData);
+      if (checkoutAttempt?.fingerprint !== fingerprint) checkoutAttempt = { fingerprint, key: crypto.randomUUID() };
+      const requestKey = checkoutAttempt.key;
+
       async function handleSuccess(orderNo, isOffline) {
+        checkoutAttempt = null;
         var newId = HISTORY.length ? HISTORY[0].id + 1 : 1;
         var now = new Date();
         var hh = String(now.getHours()).padStart(2, '0');
         var mm = String(now.getMinutes()).padStart(2, '0');
-        var PM_LABELS = { cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', transfer: 'Transfer' };
+        var queueNo = queueNoFromOrderNumber(orderNo) || nextLocalQueueNo(now);
         HISTORY.unshift({
           id: newId,
           no: orderNo || ('SNY-' + String(newId + 186).padStart(4, '0')),
+          queueNo: queueNo,
           table: orderData.table_number || orderData.tableNumber,
-          type: orderType,
+          type: effectiveOrderType,
           cashier: (typeof currentUser !== 'undefined' && currentUser) ? currentUser.name : 'Kasir',
           date: now.getFullYear() + '-' + String(now.getMonth()+1).padStart(2,'0') + '-' + String(now.getDate()).padStart(2,'0'),
           time: hh + ':' + mm,
-          method: PM_LABELS[pmSel] || pmSel,
-          status: 'done',
+          method: isOpenBill ? 'Open Bill' : window.NashtyPayments.label(pmSel),
+          paymentStatus: isOpenBill ? 'pending' : 'paid',
+          status: isOpenBill ? 'open_bill' : 'done',
           sub: sub, disc: disc, tax: tax, svc: svc, tips: 0, total: grand,
-          member: (typeof curMember !== 'undefined') ? curMember : null,
+          taxRate: taxRate,
+          serviceRate: serviceRate,
+          memberId: orderData.memberId || null,
+          member: orderData.customerName && orderData.customerName !== 'Guest' ? orderData.customerName : null,
           customerPhone: orderData.customerPhone || '',
           customerEmail: orderData.customerEmail || '',
+          notes: orderData.notes,
+          orderNote: orderData.notes,
           delivNote: delivNote,
+          deliveryNote: delivNote,
           guestCount: orderData.guestCount,
           items: cart.map(function(i) {
              var mods = i.selectedOpts ? Object.values(i.selectedOpts).flat() : [];
@@ -327,72 +387,54 @@
           }),
           isOffline: isOffline
         });
-        lastPaidTxn = HISTORY[0];
+        if (!isOpenBill) lastPaidTxn = HISTORY[0];
 
-        // Deduct petty cash if payment is cash and there's change
-        if (pmSel === 'cash' && chg > 0 && API.session && API.session.shiftId && !isOffline) {
-          try {
-            const pettyCashResult = await API.shifts.updatePettyCash(API.session.shiftId, chg);
-            
-            // Update petty cash display in header
-            if (typeof updatePettyCashDisplay === 'function') {
-              updatePettyCashDisplay();
-            }
-            
-            // Warn if petty cash is running low (below 50,000)
-            if (pettyCashResult.shift && pettyCashResult.shift.petty_cash < 50000) {
-              toast('⚠️ Petty cash tinggal Rp ' + Math.round(pettyCashResult.shift.petty_cash).toLocaleString('id-ID'), 'warn');
-            }
-          } catch (pettyCashErr) {
-            console.error('Failed to update petty cash:', pettyCashErr);
-            
-            // Check if it's insufficient petty cash error
-            if (pettyCashErr.message && pettyCashErr.message.toLowerCase().includes('insufficient')) {
-              toast('⚠️ Petty cash tidak cukup! Tolong isi ulang.', 'err');
-            } else {
-              toast('Peringatan: Petty cash tidak terupdate', 'warn');
-            }
-          }
-        }
+        // Keep the shift totals in the header current for every payment method
+        if (!isOffline && typeof updatePettyCashDisplay === 'function') updatePettyCashDisplay();
 
         document.getElementById('pay-ov')?.remove();
-        showSuccess(grand, chg, delivNote, isOffline);
+        clearCart();
+        if (isOpenBill) showOpenBillSuccess(grand, isOffline);
+        else showSuccess(grand, chg, delivNote, isOffline);
       }
 
-      if (!navigator.onLine) {
-         if (typeof SyncManager !== 'undefined') {
-            const offlineId = await SyncManager.saveOrder(orderData);
-            await handleSuccess(offlineId, true);
-         } else {
-            toast('Aplikasi dalam mode offline', 'err');
-            if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-         }
-         return;
-      }
-
-      try {
-        const res = await API.orders.create(orderData);
-        if (res.success) {
-          await handleSuccess(res.order ? res.order.order_number : null, false);
-        } else {
-          toast('Gagal: ' + res.error, 'err');
-          if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
+      const resetButton = () => { if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; } };
+      async function keepOnDevice() {
+        let offlineId;
+        try {
+          offlineId = await SyncManager.saveOrder(orderData, requestKey);
+        } catch (error) {
+          console.error(error);
+          toast('Pesanan belum tersimpan. Periksa koneksi lalu coba lagi.', 'err');
+          return resetButton();
         }
+        await handleSuccess(offlineId, true);
+      }
+
+      if (!navigator.onLine) return keepOnDevice();
+
+      let res;
+      try {
+        res = await API.orders.create(orderData, { idempotencyKey: requestKey });
+        if (!res.success) throw new Error(res.error);
       } catch (err) {
         console.error(err);
-        if (err.message.toLowerCase().includes('fetch') || err.message.toLowerCase().includes('network')) {
-           if (typeof SyncManager !== 'undefined') {
-              const offlineId = await SyncManager.saveOrder(orderData);
-              await handleSuccess(offlineId, true);
-           } else {
-              toast('Gagal memproses pesanan (Jaringan Terputus)', 'err');
-              if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-           }
-        } else {
-           toast('Gagal memproses pesanan: ' + err.message, 'err');
-           if (btn) { btn.innerHTML = 'Konfirmasi'; btn.disabled = false; }
-        }
+        // No answer from the server: the sale may or may not be stored. Keep it with the same key.
+        const noAnswer = !navigator.onLine || /^Functions(Fetch|Relay)Error$/.test(err.name) || err instanceof TypeError || [502, 503, 504].includes(err.status);
+        if (noAnswer) return keepOnDevice();
+        toast('Gagal memproses pesanan: ' + err.message, 'err');
+        return resetButton();
       }
+      await handleSuccess(res.order ? res.order.order_number : null, false);
+    }
+
+    function showOpenBillSuccess(total, isOffline = false) {
+      const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-ok';
+      const title = isOffline ? 'Open Bill Tersimpan Lokal' : 'Open Bill Disimpan';
+      const subtitle = 'Tagihan belum lunas dan akan tetap muncul di atas riwayat.';
+      ov.innerHTML = `<div class="mo smo"><div class="mo-b" style="padding:24px"><div class="sico"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2h8l4 4v16H4V2h4z"/><path d="M16 2v5h5"/><path d="M8 12h8"/><path d="M8 16h5"/></svg></div><div class="stitl" style="color:#F59E0B">${title}</div><div class="ssub">${subtitle}</div><div style="background:rgba(245,158,11,.12);border:1px solid rgba(245,158,11,.24);border-radius:12px;padding:13px;margin-bottom:14px;text-align:center"><div style="font-size:9.5px;font-weight:700;color:#F59E0B;text-transform:uppercase;letter-spacing:.07em;margin-bottom:2px">Total Open Bill</div><div style="font-size:24px;font-weight:900;color:#F59E0B;font-family:var(--mo)">${fr(total)}</div></div><button class="btn-new" onclick="document.getElementById('mo-ok')?.remove(); showTab('history')">Lihat Riwayat</button><button class="btn-new" style="margin-top:8px;background:var(--sf3);color:var(--txt)" onclick="newOrder()">+ Order Baru</button></div></div>`;
+      ov.addEventListener('click', e => { if (e.target === ov) ov.remove(); });
+      document.body.appendChild(ov);
     }
 
 
@@ -408,17 +450,22 @@
     function txnReceipt(txn) {
       return {
         no: txn.no,
-        queueNo: txn.id ? txn.id + 10 : '',
+        queueNo: txn.queueNo || queueNoFromOrderNumber(txn.no),
         date: `${txn.date || new Date().toLocaleDateString('en-CA')} ${txn.time} WIB`,
         cashier: txn.cashier,
+        member: txn.member || (txn.memberId ? (txn.customerName || 'Member') : null),
         type: txn.type,
         table: txn.table,
         guestCount: txn.guestCount,
         method: txn.method,
+        deliveryNote: txn.deliveryNote || txn.delivNote,
+        orderNote: txn.orderNote || txn.notes,
         subtotal: txn.sub,
         discount: txn.disc,
         tax: txn.tax,
+        taxRate: txn.taxRate,
         service: txn.svc,
+        serviceRate: txn.serviceRate,
         total: txn.total,
         items: txn.items.map(it => ({ name: it.n, qty: it.qty, price: it.p, total: it.qty * it.p, modifiers: it.mods && it.mods.length ? it.mods.join(', ') : '' }))
       };
@@ -426,7 +473,7 @@
     function txnReceiptText(txn) {
       return ['NASHTY HOT CHICKEN', 'Struk: ' + txn.no, 'Tanggal: ' + (txn.date || '') + ' ' + (txn.time || '') + ' WIB', 'Kasir: ' + txn.cashier, '']
         .concat(txn.items.map(it => `${it.qty}x ${it.n} - ${fr(it.qty * it.p)}`))
-        .concat(['', 'Subtotal: ' + fr(txn.sub || 0), txn.disc > 0 ? 'Diskon: -' + fr(txn.disc) : null, 'Pajak: ' + fr(txn.tax || 0), 'Service: ' + fr(txn.svc || 0), 'Total: ' + fr(txn.total), 'Metode: ' + txn.method, '', 'Terima kasih.'])
+        .concat(['', 'Subtotal: ' + fr(txn.sub || 0), txn.disc > 0 ? 'Diskon: -' + fr(txn.disc) : null, Number(txn.tax || 0) > 0 ? 'Pajak ' + (txn.taxRate ?? window.POS_SETTINGS?.taxRate ?? 11) + '%: ' + fr(txn.tax || 0) : null, Number(txn.svc || 0) > 0 ? 'Service ' + (txn.serviceRate ?? window.POS_SETTINGS?.serviceCharge ?? 5) + '%: ' + fr(txn.svc || 0) : null, 'Total: ' + fr(txn.total), 'Metode: ' + txn.method, '', 'Terima kasih.'])
         .filter(Boolean)
         .join('\n');
     }
@@ -449,8 +496,7 @@
         window.open('https://wa.me/' + phone + '?text=' + encodeURIComponent(text), '_blank');
       } else {
         const email = receiptShareTarget(txn, type);
-        const gmailUrl = 'https://mail.google.com/mail/?view=cm&to=' + encodeURIComponent(email) + '&su=' + encodeURIComponent('Struk ' + txn.no) + '&body=' + encodeURIComponent(text);
-        window.open(gmailUrl, '_blank');
+        window.location.href = 'mailto:' + encodeURIComponent(email) + '?subject=' + encodeURIComponent('Struk ' + txn.no) + '&body=' + encodeURIComponent(text);
       }
     }
     async function printLastPaidReceipt() {
@@ -465,10 +511,10 @@
       shareReceipt(selTxn, type);
     }
     function newOrder() {
-      document.getElementById('mo-ok')?.remove(); cart = []; discount = 0; curMember = null; curMemberPhone = null; guestCount = 1;
+      document.getElementById('mo-ok')?.remove(); cart = []; discount = 0; discountApproval = null; curMember = null; curMemberPhone = null; curMemberId = null; guestCount = 1;
       document.getElementById('mem-lbl').textContent = 'Member';
       document.getElementById('mem-pill').classList.remove('on');
-      document.getElementById('tbl-no').value = '';
+      resetOrderType();
       renderCart(); renderMenu(document.getElementById('msearch').value);
     }
 
@@ -481,8 +527,8 @@
       ov.innerHTML = `<div class="mo memmo">
     <div class="mo-h"><div class="mo-t">Cari Member</div><div class="mo-x" onclick="document.getElementById('mo-mem').remove()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></div></div>
     <div class="mo-b">
-      <input id="mem-text-inp" type="tel" inputmode="numeric"
-        placeholder="Ketuk untuk input nomor HP..."
+      <input id="mem-text-inp" type="search" inputmode="search"
+        placeholder="Cari nama, nomor HP, atau ID member..."
         autocomplete="off"
         style="width:100%;background:var(--sf2);border:1px solid var(--brd2);border-radius:10px;padding:11px 14px;font-size:18px;font-weight:700;color:var(--txt);outline:none;font-family:var(--mo);margin-bottom:10px;transition:border .15s;display:block;"
         oninput="memTextInput(this.value)"
@@ -503,7 +549,7 @@
       </button>
       <div class="mem-res-area" id="mem-res"></div>
       <div class="mem-footer">
-        <button class="btn-add-new" onclick="pickMem(null,'new')">+ Daftarkan Pelanggan Baru</button>
+        <button class="btn-add-new" onclick="openMemberRegistration()">+ Daftarkan Pelanggan Baru</button>
         <button class="btn-skip-mem" onclick="pickMem(null,'skip')">Lewati — Lanjut tanpa Member</button>
       </div>
     </div>
@@ -514,8 +560,8 @@
 
     /* Built-in keyboard */
     function memTextInput(val) {
-      memInput = val.replace(/[^0-9]/g, '');
-      if (memInput.length >= 8) doMemSearch();
+      memInput = val;
+      if (val.replace(/\D/g, '').length >= 8 || val.trim().length >= 3) doMemSearch();
     }
     function memNpd(k) {
       if (k === '⌫') memInput = memInput.slice(0, -1);
@@ -527,11 +573,11 @@
       const inp = document.getElementById('mem-text-inp');
       if (inp && document.activeElement !== inp) inp.value = memInput;
     }
-    function doMemSearch() {
+    function doMemSearchLegacy() {
       const clean = memInput.replace(/\D/g, '');
       const res = document.getElementById('mem-res'); if (!res) return;
       if (clean.length < 5) { res.innerHTML = ''; return; }
-      const c = MEMBERS[clean] || MEMBERS[clean.slice(0, 11)];
+      const c = null;
       if (c) {
         const [sc, sl] = SEG[c.seg] || SEG.new;
         res.innerHTML = `<div class="mem-result-card"><div class="mem-res-h"><div class="mem-av">${c.name[0]}</div><div><div class="mem-nm">${c.name}</div><div class="mem-ph">${c.phone}</div><span class="segb ${sc}">${sl}</span></div></div><div class="mem-stats"><div class="mem-stat"><div class="mem-stat-lbl">Kunjungan</div><div class="mem-stat-val">${c.v}×</div></div><div class="mem-stat"><div class="mem-stat-lbl">Total Belanja</div><div class="mem-stat-val">${frS(c.sp)}</div></div></div><button class="btn-pick" onclick="pickMem('${c.name}','found','${c.phone}')">✓ Pilih Member Ini</button></div>`;
@@ -539,8 +585,46 @@
         res.innerHTML = `<div style="text-align:center;padding:12px;color:var(--txt3);font-size:12px">Tidak ditemukan untuk nomor <strong style="color:var(--txt)">${clean}</strong></div>`;
       }
     }
-    function pickMem(name, type, phone) {
+    function memHtml(value) {
+      return String(value || '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+    async function doMemSearch() {
+      const typed = (document.getElementById('mem-text-inp')?.value || memInput || '').trim();
+      const clean = typed.replace(/\D/g, '');
+      const res = document.getElementById('mem-res'); if (!res) return;
+      const term = clean || typed;
+      if (String(term).length < 3) { res.innerHTML = ''; return; }
+      if (!window.API?.members?.search) {
+        res.innerHTML = `<div style="text-align:center;padding:12px;color:var(--txt3);font-size:12px">Reader member belum tersedia</div>`;
+        return;
+      }
+      res.innerHTML = `<div style="text-align:center;padding:12px;color:var(--txt3);font-size:12px">Mencari member...</div>`;
+      try {
+        const result = await API.members.search(term);
+        memSearchResults = (result.members || []).filter(m => m && m.id && m.name).slice(0, 5);
+        if (!memSearchResults.length) {
+          res.innerHTML = `<div style="text-align:center;padding:12px;color:var(--txt3);font-size:12px">Tidak ditemukan untuk <strong style="color:var(--txt)">${memHtml(term)}</strong></div>`;
+          return;
+        }
+        res.innerHTML = memSearchResults.map((c, index) => {
+          const [sc, sl] = SEG[c.segment || 'new'] || SEG.new;
+          const name = memHtml(c.name);
+          const phone = memHtml(c.phone || '');
+          const initial = memHtml(String(c.name || 'M').trim()[0] || 'M');
+          return `<div class="mem-result-card"><div class="mem-res-h"><div class="mem-av">${initial}</div><div><div class="mem-nm">${name}</div><div class="mem-ph">${phone || '-'}</div><span class="segb ${sc}">${sl}</span></div></div><button class="btn-pick" data-member-index="${index}">Pilih Member Ini</button></div>`;
+        }).join('');
+        res.querySelectorAll('[data-member-index]').forEach(btn => btn.addEventListener('click', () => {
+          const member = memSearchResults[Number(btn.getAttribute('data-member-index'))];
+          if (member) pickMem(member.name, 'found', member.phone, member.id);
+        }));
+      } catch (err) {
+        console.error(err);
+        res.innerHTML = `<div style="text-align:center;padding:12px;color:#EF4444;font-size:12px">Gagal membaca member</div>`;
+      }
+    }
+    function pickMem(name, type, phone, memberId) {
       const typedName = (document.getElementById('mem-name-inp')?.value || '').trim();
+      curMemberId = type === 'found' ? (memberId || null) : null;
       curMemberPhone = phone || (type === 'new' ? memInput : null);
       if (type === 'new' && !curMemberPhone) curMemberPhone = document.getElementById('mem-text-inp')?.value || '';
       curMemberPhone = (curMemberPhone || '').replace(/\D/g, '');
@@ -548,7 +632,10 @@
       const lbl = document.getElementById('mem-lbl'), pill = document.getElementById('mem-pill');
       if (name && type === 'found') { lbl.textContent = name.split(' ')[0]; pill.classList.add('on'); }
       else if (type === 'new' && curMemberPhone) { lbl.textContent = (typedName || 'Baru').split(' ')[0]; pill.classList.add('on'); toast('Pelanggan akan didaftarkan saat checkout', 'info'); }
-      else { lbl.textContent = 'Member'; pill.classList.remove('on'); curMember = null; curMemberPhone = null; }
+      else { lbl.textContent = 'Member'; pill.classList.remove('on'); curMember = null; curMemberPhone = null; curMemberId = null; }
       document.getElementById('mo-mem')?.remove();
     }
-
+    function openMemberRegistration() {
+      window.open('https://nashtypeople.pages.dev/daftar', '_blank', 'noopener,noreferrer');
+      document.getElementById('mo-mem')?.remove();
+    }

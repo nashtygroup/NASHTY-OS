@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useSettings } from '@/context/SettingsContext'
 import { useAuth } from '@/context/AuthContext'
-import { KategoriService, BahanService, RecipeService, MenuService, cascadeSettingsRecalculate } from '@/lib/services'
+import { KategoriService, BahanService, RecipeService, MenuService } from '@/lib/services'
 import type { Settings, Kategori, Bahan, Recipe, Menu } from '@/types'
 import { hitungHargaBersih } from '@/types'
 import toast from 'react-hot-toast'
@@ -202,8 +202,14 @@ function exportReport(menus: Menu[], recipes: Recipe[], settings: Settings) {
     ['', ''],
     ['KOMISI PLATFORM', ''],
     ['GoFood %', settings.commission.gofood],
+    ['GoFood per Transaksi (Rp)', settings.transactionFee.gofood],
     ['GrabFood %', settings.commission.grabfood],
     ['ShopeeFood %', settings.commission.shopeefood],
+    ['', ''],
+    ['BIAYA PEMBAYARAN', ''],
+    ['QRIS %', settings.paymentFee.qris],
+    ['Debit BCA %', settings.paymentFee.debitBca],
+    ['Debit Non-BCA %', settings.paymentFee.debitNonBca],
   ]
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryData)
   wsSummary['!cols'] = [{wch:36},{wch:20}]
@@ -256,23 +262,27 @@ export default function SettingsPage() {
           grabfood:   Number(form.commission.grabfood)   || 0,
           shopeefood: Number(form.commission.shopeefood) || 0,
         },
+        transactionFee: {
+          gofood:     Number(form.transactionFee.gofood)     || 0,
+          grabfood:   Number(form.transactionFee.grabfood)   || 0,
+          shopeefood: Number(form.transactionFee.shopeefood) || 0,
+        },
+        paymentFee: {
+          qris:        Number(form.paymentFee.qris)        || 0,
+          debitBca:    Number(form.paymentFee.debitBca)    || 0,
+          debitNonBca: Number(form.paymentFee.debitNonBca) || 0,
+        },
       }
       const tid = toast.loading('Menyimpan & recalculate menu...')
       await saveSettings(cleanForm)
-      // Recalculate all menus with new overhead/labor percentages
-      await cascadeSettingsRecalculate({
-        overhead:  cleanForm.overhead,
-        labor:     cleanForm.labor,
-        biayaLain: cleanForm.biayaLain,
-      })
       toast.dismiss(tid)
       toast.success('Pengaturan disimpan — semua menu dihitung ulang')
     } catch(e) { console.error(e); toast.error('Gagal menyimpan') } finally { setSaving(false) }
   }
 
   const addKat    = async () => { if(!newKatNama.trim()) return; await KategoriService.add(newKatNama.trim(), newKatGrup); setNewKatNama(''); toast.success('Kategori ditambahkan') }
-  const updateKat = async (id:string) => { if(!editKatNama.trim()) return; await KategoriService.update(id,editKatNama.trim()); setEditKatId(null); toast.success('Kategori diperbarui') }
-  const deleteKat = async (id:string) => { await KategoriService.delete(id); toast.success('Kategori dihapus') }
+  const updateKat = async (id:string, grup:'bahan'|'recipe'|'menu') => { if(!editKatNama.trim()) return; await KategoriService.update(id,editKatNama.trim(),grup); setEditKatId(null); toast.success('Kategori diperbarui') }
+  const deleteKat = async (id:string, grup:'bahan'|'recipe'|'menu') => { await KategoriService.delete(id,grup); toast.success('Kategori dihapus') }
 
   const userEmail = user?.email || 'unknown'
 
@@ -369,7 +379,7 @@ export default function SettingsPage() {
 
           {tab==='platform'&&(
             <div className="panel" style={{overflow:'hidden'}}>
-              <div className="panel-hdr"><span className="panel-hdr-title">Komisi Platform Online</span></div>
+              <div className="panel-hdr"><span className="panel-hdr-title">Biaya Transaksi</span></div>
               <div style={{padding:'16px 20px'}}>
                 {[
                   {label:'GoFood',    key:'gofood'     as const, cls:'gf',  color:'#EF3E45'},
@@ -380,11 +390,32 @@ export default function SettingsPage() {
                     <div className={`platform-icon ${p.cls}`} style={{color:'white',fontWeight:800,fontSize:8}}>{p.label.slice(0,2).toUpperCase()}</div>
                     <div style={{flex:1}}>
                       <div style={{fontSize:13.5,fontWeight:500,color:'var(--text)'}}>{p.label}</div>
-                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>Persentase komisi platform</div>
+                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>Komisi platform dan biaya per transaksi</div>
+                    </div>
+                    <div style={{display:'flex',alignItems:'center',gap:6,flexWrap:'wrap',justifyContent:'flex-end'}}>
+                      <input type="text" inputMode="decimal" className="settings-number-input"
+                        value={form.commission[p.key]} onChange={e=>setForm(f=>({...f,commission:{...f.commission,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                      <span style={{fontSize:13,color:'var(--text-lt)'}}>%</span>
+                      <input type="text" inputMode="numeric" className="settings-number-input"
+                        value={form.transactionFee[p.key]} onChange={e=>setForm(f=>({...f,transactionFee:{...f.transactionFee,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                      <span style={{fontSize:13,color:'var(--text-lt)'}}>Rp/txn</span>
+                    </div>
+                  </div>
+                ))}
+                {[
+                  {label:'QRIS', key:'qris' as const, hint:'Biaya MDR QRIS'},
+                  {label:'Debit BCA', key:'debitBca' as const, hint:'Biaya kartu debit BCA'},
+                  {label:'Debit Non-BCA', key:'debitNonBca' as const, hint:'Biaya kartu debit selain BCA'},
+                ].map(p=>(
+                  <div key={p.key} className="platform-row">
+                    <div style={{width:36,height:36,borderRadius:9,display:'flex',alignItems:'center',justifyContent:'center',background:'var(--surface3)',border:'1px solid var(--border)',fontSize:9,fontWeight:800,color:'var(--text-md)'}}>{p.label.slice(0,2).toUpperCase()}</div>
+                    <div style={{flex:1}}>
+                      <div style={{fontSize:13.5,fontWeight:500,color:'var(--text)'}}>{p.label}</div>
+                      <div style={{fontSize:11.5,color:'var(--text-lt)',marginTop:2}}>{p.hint}</div>
                     </div>
                     <div style={{display:'flex',alignItems:'center',gap:6}}>
                       <input type="text" inputMode="decimal" className="settings-number-input"
-                        value={form.commission[p.key]} onChange={e=>setForm(f=>({...f,commission:{...f.commission,[p.key]:parseFloat(e.target.value)||0}}))}/>
+                        value={form.paymentFee[p.key]} onChange={e=>setForm(f=>({...f,paymentFee:{...f.paymentFee,[p.key]:parseFloat(e.target.value)||0}}))}/>
                       <span style={{fontSize:13,color:'var(--text-lt)'}}>%</span>
                     </div>
                   </div>
@@ -430,7 +461,7 @@ export default function SettingsPage() {
                         defaultValue=""
                         onChange={async e=>{
                           if(!e.target.value) return
-                          await KategoriService.updateGrup(k.id, e.target.value as 'bahan'|'recipe'|'menu')
+                          await KategoriService.updateGrup(k.id, k.nama, e.target.value as 'bahan'|'recipe'|'menu')
                           toast.success(`"${k.nama}" → ${e.target.value}`)
                         }}>
                         <option value="">Pilih grup...</option>
@@ -460,14 +491,14 @@ export default function SettingsPage() {
                             ? <>
                                 <input className="form-input" style={{flex:1}} value={editKatNama} autoFocus
                                   onChange={e=>setEditKatNama(e.target.value)}
-                                  onKeyDown={e=>{if(e.key==='Enter')updateKat(k.id);if(e.key==='Escape')setEditKatId(null)}}/>
-                                <button className="btn btn-primary btn-xs" onClick={()=>updateKat(k.id)}>Simpan</button>
+                                  onKeyDown={e=>{if(e.key==='Enter')updateKat(k.id,grup);if(e.key==='Escape')setEditKatId(null)}}/>
+                                <button className="btn btn-primary btn-xs" onClick={()=>updateKat(k.id,grup)}>Simpan</button>
                                 <button className="btn btn-ghost btn-xs" onClick={()=>setEditKatId(null)}>Batal</button>
                               </>
                             : <>
                                 <span style={{flex:1,fontSize:13.5,color:'var(--text)'}}>{k.nama}</span>
                                 <button className="btn btn-ghost btn-xs" onClick={()=>{setEditKatId(k.id);setEditKatNama(k.nama)}}>Edit</button>
-                                <button className="btn btn-xs" style={{background:'var(--danger-d)',color:'var(--danger)',border:'1px solid var(--danger-b)'}} onClick={()=>deleteKat(k.id)}>Hapus</button>
+                                <button className="btn btn-xs" style={{background:'var(--danger-d)',color:'var(--danger)',border:'1px solid var(--danger-b)'}} onClick={()=>deleteKat(k.id,grup)}>Hapus</button>
                               </>
                           }
                         </div>

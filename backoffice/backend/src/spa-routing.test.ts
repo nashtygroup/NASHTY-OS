@@ -13,7 +13,7 @@ describe('CRM and Cost SPA routing isolation', () => {
       .set('Cookie', 'nashty_app=cost');
 
     expect(response.status).toBe(200);
-    expect(response.text).toContain('<title>NASHTY CRM</title>');
+    expect(response.text).toContain('<title>NASHTY CRM');
   });
 
   it('serves Cost for a prefixed Cost route regardless of the CRM cookie', async () => {

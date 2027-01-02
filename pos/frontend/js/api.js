@@ -10,10 +10,14 @@
 
 const CLOUD = window.NashtyCloud?.enabled ? window.NashtyCloud : null;
 const API_BASE = CLOUD ? '' : '/api';
-const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'BCA', debit: 'Debit' };
+const PAYMENT_LABELS = { tunai: 'Tunai', cash: 'Tunai', qris: 'QRIS', bca: 'Debit BCA', debit: 'Debit', transfer: 'Transfer', gofood: 'GoFood', grabfood: 'GrabFood', shopee: 'ShopeeFood', shopeefood: 'ShopeeFood' };
 
 function normalizeOrderType(value) {
   return ({ 'dine-in': 'dine', takeaway: 'take', take_away: 'take' })[value] || value || 'dine';
+}
+
+function normalizePaymentLabel(value) {
+  return PAYMENT_LABELS[String(value || '').trim().toLowerCase()] || value;
 }
 
 function numberOrZero(value) {
@@ -35,11 +39,13 @@ function normalizeCloudOrder(order) {
     order_type: normalizeOrderType(order.order_type),
     created_at: isoOrNow(order.created_at),
     cashier_name: order.cashier_name || order.staff_name || 'System',
-    payment_method: order.payment_method || PAYMENT_LABELS[payment.method] || payment.method || 'Belum dibayar',
+    payment_method: normalizePaymentLabel(order.payment_method) || normalizePaymentLabel(payment.method) || 'Belum dibayar',
     subtotal: numberOrZero(order.subtotal),
     discount: numberOrZero(order.discount),
     tax: numberOrZero(order.tax),
+    taxRateBps: order.tax_rate_bps,
     service_charge: numberOrZero(order.service_charge),
+    serviceChargeRateBps: order.service_charge_rate_bps,
     total: numberOrZero(order.total),
     items: (order.order_items || order.items || []).map((item) => ({
       ...item,
@@ -409,7 +415,7 @@ const API = {
       if (CLOUD) {
         const { data: orders, error } = await CLOUD.client
           .from('orders')
-          .select('total,payment_status,order_status,deleted_at')
+          .select('total,subtotal,discount,payment_status,order_status,deleted_at,payments(amount)')
           .eq('shift_id', shiftId)
           .is('deleted_at', null);
         if (error) throw error;
@@ -418,7 +424,10 @@ const API = {
           || order.payment_status === 'completed'
           || order.order_status === 'completed'
         ));
-        const netSales = completedOrders.reduce((sum, order) => sum + Number(order.total || 0), 0);
+        const grossSales = completedOrders.reduce((sum, order) => sum + Number(order.subtotal || 0), 0);
+        const totalDiscount = completedOrders.reduce((sum, order) => sum + Number(order.discount || 0), 0);
+        const totalRefund = completedOrders.reduce((sum, order) => sum + Math.abs((order.payments || []).filter((payment) => Number(payment.amount) < 0).reduce((s, payment) => s + Number(payment.amount || 0), 0)), 0);
+        const netSales = grossSales - totalDiscount - totalRefund;
         return {
           success: true,
           stats: {
@@ -478,6 +487,24 @@ const API = {
       return receiptSettings;
     },
 
+    async getKitchenReceiptSettings() {
+      if (!API.session.outletId) throw new Error('No outlet ID in session');
+
+      const data = await API.request(`/settings/${API.session.outletId}`);
+      const receiptSettings = {};
+      const settings = data.settings || {};
+      Object.keys(settings).forEach(key => {
+        if (key.startsWith('receipt')) receiptSettings[key] = settings[key];
+      });
+      Object.keys(settings).forEach(key => {
+        if (key.startsWith('kitchenReceipt')) {
+          receiptSettings[key.replace(/^kitchenReceipt/, 'receipt')] = settings[key];
+        }
+      });
+
+      return receiptSettings;
+    },
+
     async getPaymentMethods() {
       if (!API.session.outletId) throw new Error('No outlet ID in session');
       const data = await API.request(`/settings/${API.session.outletId}`);
@@ -490,6 +517,30 @@ const API = {
         method: 'POST',
         body: JSON.stringify(payload)
       });
+    }
+  },
+
+  receipts: {
+    async preview(payload) {
+      return API.request('/receipts/preview', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+    async printJob(payload) {
+      return API.request('/receipts/print-job', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+    async print(payload) {
+      return API.request('/receipts/print', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+    },
+    async test(kind = 'full', profile = '58mm') {
+      return API.request(`/receipts/test/${encodeURIComponent(kind)}?profile=${encodeURIComponent(profile)}`);
     }
   },
 

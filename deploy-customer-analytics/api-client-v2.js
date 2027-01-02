@@ -81,10 +81,27 @@ function normalizeCloudOrder(order) {
 }
 
 async function cloudSettings() {
-  const { data, error } = await CLOUD.client.from('settings').select('key,value').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`);
-  if (error) throw error;
+  const [settingsResult, outletResult] = await Promise.all([
+    CLOUD.client.from('settings').select('key,value,outlet_id').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`),
+    API.session.outletId
+      ? CLOUD.client.from('outlets').select('tax_enabled,tax_rate_bps,service_charge_enabled,service_charge_rate_bps').eq('id', API.session.outletId).maybeSingle()
+      : { data: null, error: null },
+  ]);
+  if (settingsResult.error) throw settingsResult.error;
+  if (outletResult.error) throw outletResult.error;
   const settings = {};
-  for (const entry of data || []) settings[entry.key] = entry.value;
+  for (const entry of settingsResult.data || []) {
+    if (entry.outlet_id === null || entry.outlet_id === undefined) settings[entry.key] = entry.value;
+  }
+  for (const entry of settingsResult.data || []) {
+    if (entry.outlet_id === API.session.outletId) settings[entry.key] = entry.value;
+  }
+  if (outletResult.data) {
+    settings.taxEnabled = Boolean(outletResult.data.tax_enabled);
+    settings.taxRate = numberOrZero(outletResult.data.tax_rate_bps) / 100;
+    settings.serviceChargeEnabled = Boolean(outletResult.data.service_charge_enabled);
+    settings.serviceCharge = numberOrZero(outletResult.data.service_charge_rate_bps) / 100;
+  }
   return { success: true, settings, paymentMethods: Array.isArray(settings.paymentMethods) ? settings.paymentMethods : [] };
 }
 
@@ -629,21 +646,37 @@ async function ensureCloudBackofficeStaff(action) {
     const overlay = document.createElement('div');
     overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.62);z-index:99999;display:grid;place-items:center';
     const form = document.createElement('form');
-    form.style.cssText = 'width:min(360px,92vw);background:#14151b;color:#fff;border:1px solid #30323a;border-radius:18px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.4);display:grid;gap:12px';
-    form.innerHTML = `<div style="font-size:12px;color:#f85a00;font-weight:800;letter-spacing:.08em">MANAGER ACCESS</div>
-      <div style="font-size:20px;font-weight:900">Verifikasi Backoffice</div>
+    form.setAttribute('role', 'dialog');
+    form.setAttribute('aria-modal', 'true');
+    form.setAttribute('aria-labelledby', 'backoffice-staff-title');
+    form.style.cssText = 'position:relative;width:min(420px,92vw);background:#14151b;color:#fff;border:1px solid #30323a;border-radius:18px;padding:36px 22px 22px;box-shadow:0 20px 60px rgba(0,0,0,.4);display:grid;gap:12px';
+    form.innerHTML = `<button type="button" aria-label="Tutup verifikasi" data-close style="position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:8px;background:#20222a;color:#d8d9df;border:1px solid #343743;display:grid;place-items:center;cursor:pointer;font-size:20px;line-height:1">x</button>
+      <div style="font-size:12px;color:#f85a00;font-weight:800;letter-spacing:.08em">MANAGER ACCESS</div>
+      <div id="backoffice-staff-title" style="font-size:20px;font-weight:900">Verifikasi Backoffice</div>
       <select required style="padding:12px;border-radius:10px;background:#0d0e13;color:#fff;border:1px solid #333"></select>
       <input required type="password" inputmode="numeric" minlength="4" maxlength="12" placeholder="PIN staff" style="padding:12px;border-radius:10px;background:#0d0e13;color:#fff;border:1px solid #333">
       <div role="alert" style="min-height:18px;color:#ff7676;font-size:13px"></div>
-      <button style="padding:12px;border:0;border-radius:10px;background:#f85a00;color:#fff;font-weight:900">Lanjut</button>`;
+      <button data-submit style="padding:12px;border:0;border-radius:10px;background:#f85a00;color:#fff;font-weight:900">Lanjut</button>`;
     const select = form.querySelector('select');
     const pin = form.querySelector('input');
     const error = form.querySelector('[role="alert"]');
+    const close = form.querySelector('[data-close]');
+    const submit = form.querySelector('[data-submit]');
+    close.addEventListener('click', () => {
+      overlay.remove();
+      reject(new Error('Staff verification cancelled'));
+    });
+    overlay.addEventListener('click', (event) => {
+      if (event.target === overlay) close.click();
+    });
+    form.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') close.click();
+    });
     for (const person of staff) select.append(new Option(`${person.name} · ${person.role}`, person.id));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       error.textContent = '';
-      form.querySelector('button').disabled = true;
+      submit.disabled = true;
       try {
         const result = await CLOUD.staffLogin(select.value, pin.value);
         if (!['manager', 'owner'].includes(result.staffRole)) throw new Error('Manager or owner access is required');
@@ -651,7 +684,7 @@ async function ensureCloudBackofficeStaff(action) {
         resolve();
       } catch (cause) {
         error.textContent = cause.message || 'Staff verification failed';
-        form.querySelector('button').disabled = false;
+        submit.disabled = false;
       }
     });
     overlay.append(form);
@@ -1516,15 +1549,7 @@ const API = {
   settings: {
     async get() {
       if (!API.session.outletId) throw new Error('No outlet ID in session');
-      if (CLOUD) {
-        const { data, error } = await CLOUD.client.from('settings').select('key,value').or(`outlet_id.is.null,outlet_id.eq.${API.session.outletId}`);
-        if (error) throw error;
-        const settings = {};
-        for (const entry of data || []) {
-          settings[entry.key] = entry.value;
-        }
-        return { success: true, settings };
-      }
+      if (CLOUD) return cloudSettings();
       return API.request(`/settings/${API.session.outletId}`);
     },
     async getAll() {

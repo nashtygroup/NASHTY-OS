@@ -88,6 +88,7 @@
             return {
               id: o.id,
               no: o.order_number,
+              queueNo: queueNoFromOrderNumber(o.order_number),
               table: o.table_number || (o.order_type === 'dine' ? 'T??' : 'TAKE'),
               type: o.order_type,
               cashier: o.cashier_name || 'System',
@@ -153,7 +154,7 @@
     function historyReceiptPayload(h) {
       return {
         no: h.no,
-        queueNo: h.id ? h.id + 10 : '',
+        queueNo: h.queueNo || queueNoFromOrderNumber(h.no),
         date: `${h.date} ${h.time} WIB`,
         cashier: h.cashier,
         member: h.member,
@@ -204,7 +205,7 @@
     <div class="rc" style="font-size:10px;margin-top:1px">${rcfg.address}</div>
     <div class="rc rsm">${rcfg.phone}</div>
     <div class="rdiv">${rep}</div>
-    <div class="rc">Queue No: ${h.id + 10}</div>
+    <div class="rc">Queue No: ${h.queueNo || queueNoFromOrderNumber(h.no)}</div>
     <div class="rdiv">${rep}</div>
     <div class="rrow rsm"><span>${h.date} ${h.time} WIB</span><span></span></div>
     <div class="rrow rsm"><span>Receipt</span><span>${h.no.replace('SNY-', '')}</span></div>

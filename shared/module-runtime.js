@@ -1,6 +1,8 @@
 (function moduleRuntime(global) {
   'use strict';
 
+  const pendingStaffRequirements = new Map();
+
   function element(tag, options = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(options)) {
@@ -67,7 +69,7 @@
     throw new Error(message);
   }
 
-  async function requireStaff({ roles } = {}) {
+  async function verifyStaff({ roles } = {}) {
     const cloud = global.NashtyCloud;
     if (!cloud?.enabled) return showTerminalLoginRequired(cloud, 'Supabase configuration is required');
     let auth;
@@ -84,10 +86,17 @@
 
     ensureAuthStyles();
     const overlay = element('div', { className: 'auth-overlay' });
-    const form = element('form', { className: 'auth-card' });
+    const form = element('form', { className: 'auth-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'module-staff-title', style: 'position:relative;padding-top:38px' });
+    const close = element('button', {
+      type: 'button',
+      'aria-label': 'Tutup verifikasi staff',
+      text: 'x',
+      style: 'position:absolute;top:14px;right:14px;width:32px;height:32px;border-radius:8px;background:#20242c;color:#d8d9df;border:1px solid #343b46;display:grid;place-items:center;cursor:pointer;font-size:20px;line-height:1;padding:0',
+    });
     form.append(
+      close,
       element('p', { className: 'eyebrow', text: 'SECURE ACCESS' }),
-      element('h1', { text: 'Staff verification' }),
+      element('h1', { id: 'module-staff-title', text: 'Staff verification' }),
       element('p', { className: 'muted', text: 'Choose your profile and enter your PIN.' }),
     );
     const select = element('select', { required: 'required', 'aria-label': 'Staff profile' });
@@ -108,36 +117,67 @@
     form.append(select, pin, error, submit);
     overlay.append(form);
     document.body.append(overlay);
-    await new Promise((resolve) => form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      error.textContent = '';
-      submit.disabled = true;
-      try {
-        const result = await cloud.staffLogin(select.value, pin.value);
-        if (roles && !roles.includes(result.staffRole)) {
-          sessionStorage.removeItem('nashty_staff_session');
-          sessionStorage.removeItem('nashty_staff_role');
-          throw new Error('This module requires manager or owner access');
-        }
-        sessionStorage.setItem('nashty_staff_role', result.staffRole);
+    await new Promise((resolve, reject) => {
+      close.addEventListener('click', () => {
         overlay.remove();
-        resolve(result.staffRole);
-      } catch (cause) {
-        error.textContent = cause instanceof Error ? cause.message : 'Unable to verify staff';
-      } finally {
-        submit.disabled = false;
+        reject(new Error('Staff verification cancelled'));
+      });
+      overlay.addEventListener('click', (event) => {
+        if (event.target === overlay) close.click();
+      });
+      form.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') close.click();
+      });
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault();
+        error.textContent = '';
+        submit.disabled = true;
+        try {
+          const result = await cloud.staffLogin(select.value, pin.value);
+          if (roles && !roles.includes(result.staffRole)) {
+            sessionStorage.removeItem('nashty_staff_session');
+            sessionStorage.removeItem('nashty_staff_role');
+            throw new Error('This module requires manager or owner access');
+          }
+          sessionStorage.setItem('nashty_staff_role', result.staffRole);
+          overlay.remove();
+          resolve(result.staffRole);
+        } catch (cause) {
+          error.textContent = cause instanceof Error ? cause.message : 'Unable to verify staff';
+        } finally {
+          submit.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function requireStaff(options = {}) {
+    const roles = Array.isArray(options.roles) ? [...options.roles].sort() : undefined;
+    const requirementKey = roles?.join(',') || '*';
+    const existing = pendingStaffRequirements.get(requirementKey);
+    if (existing) return existing;
+
+    const pending = verifyStaff({ roles });
+    pendingStaffRequirements.set(requirementKey, pending);
+    try {
+      return await pending;
+    } finally {
+      if (pendingStaffRequirements.get(requirementKey) === pending) {
+        pendingStaffRequirements.delete(requirementKey);
       }
-    }));
+    }
   }
 
   async function action(name, payload = {}) {
     const mutation = /\.(save|delete|record|adjust|update|promote)/.test(name);
+    const roles = name.startsWith('cost.') ? ['manager', 'owner'] : undefined;
+    await requireStaff({ roles });
     try {
       return await global.NashtyCloud.invoke('module-data', { action: name, payload }, mutation ? crypto.randomUUID() : undefined);
     } catch (error) {
       if (error.status === 401 || error.status === 403) {
         global.NashtyCloud.clearStaffSession?.();
-        await requireStaff({ roles: name.startsWith('cost.') ? ['manager', 'owner'] : undefined });
+        await requireStaff({ roles });
         return global.NashtyCloud.invoke('module-data', { action: name, payload }, mutation ? crypto.randomUUID() : undefined);
       }
       throw error;

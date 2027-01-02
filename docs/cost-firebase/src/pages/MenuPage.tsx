@@ -217,9 +217,9 @@ export default function MenuPage() {
     setSaving(true)
     try {
       // Commission calcs
-      const gofood     = calcPlatform(hargaJual, totalHpp, settings.commission.gofood)
-      const grabfood   = calcPlatform(hargaJual, totalHpp, settings.commission.grabfood)
-      const shopeefood = calcPlatform(hargaJual, totalHpp, settings.commission.shopeefood)
+      const gofood     = calcPlatform(hargaJual, totalHpp, settings.commission.gofood, settings.transactionFee.gofood)
+      const grabfood   = calcPlatform(hargaJual, totalHpp, settings.commission.grabfood, settings.transactionFee.grabfood)
+      const shopeefood = calcPlatform(hargaJual, totalHpp, settings.commission.shopeefood, settings.transactionFee.shopeefood)
       const payload = {
         nama: formNama.trim(), kategori: formKat, hargaJual,
         items, inclOverhead, inclLabor, inclBiayaLain,
@@ -712,14 +712,14 @@ export default function MenuPage() {
                   <label className="form-label">Suggested Price Platform Online</label>
                   <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:8 }}>
                     {[
-                      { name:'GoFood',     pct:settings.commission.gofood,     color:'#EF3E45' },
-                      { name:'GrabFood',   pct:settings.commission.grabfood,   color:'#00B14F' },
-                      { name:'ShopeeFood', pct:settings.commission.shopeefood, color:'#EE4D2D' },
+                      { name:'GoFood',     pct:settings.commission.gofood,     fixedFee:settings.transactionFee.gofood,     color:'#EF3E45' },
+                      { name:'GrabFood',   pct:settings.commission.grabfood,   fixedFee:settings.transactionFee.grabfood,   color:'#00B14F' },
+                      { name:'ShopeeFood', pct:settings.commission.shopeefood, fixedFee:settings.transactionFee.shopeefood, color:'#EE4D2D' },
                     ].map(p=>{
-                      const c = calcPlatform(hargaJual, totalHpp, p.pct)
+                      const c = calcPlatform(hargaJual, totalHpp, p.pct, p.fixedFee)
                       return (
                         <div key={p.name} style={{ background:'var(--surface3)', border:'1px solid var(--border)', borderRadius:'var(--r9)', padding:'10px 12px' }}>
-                          <div style={{ fontSize:10, fontWeight:700, color:p.color, marginBottom:8 }}>{p.name} <span style={{ color:'var(--text-lt)', fontWeight:400 }}>{p.pct}%</span></div>
+                          <div style={{ fontSize:10, fontWeight:700, color:p.color, marginBottom:8 }}>{p.name} <span style={{ color:'var(--text-lt)', fontWeight:400 }}>{p.pct}%{p.fixedFee ? ` + ${fmtRp(p.fixedFee)}` : ''}</span></div>
                           {[
                             ['Komisi', fmtRp(c.komisi), '#C0392B'],
                             ['Nett', fmtRp(c.nett), ''],
@@ -768,15 +768,15 @@ export default function MenuPage() {
   )
 }
 
-function calcPlatform(hargaJual: number, totalHpp: number, pct: number) {
-  const komisi   = hargaJual * pct / 100
+function calcPlatform(hargaJual: number, totalHpp: number, pct: number, fixedFee = 0) {
+  const komisi   = hargaJual * pct / 100 + fixedFee
   const nett     = hargaJual - komisi
   const profit   = nett - totalHpp
   const fcEfektif = nett > 0 ? totalHpp / nett * 100 : 0
   return { komisi, nett, profit, fcEfektif }
 }
 
-function MenuDetail({ menu, settings }: { menu: Menu; settings: { target: number; overhead: number; labor: number; biayaLain: number; commission: { gofood: number; grabfood: number; shopeefood: number } } }) {
+function MenuDetail({ menu, settings }: { menu: Menu; settings: { target: number; overhead: number; labor: number; biayaLain: number; commission: { gofood: number; grabfood: number; shopeefood: number }; transactionFee: { gofood: number; grabfood: number; shopeefood: number } } }) {
   const s = fcStyle(menu.foodCostPct||0, settings.target)
   const hargaJual = menu.hargaJual || 0
   const totalHpp  = menu.totalHpp  || 0
@@ -897,15 +897,15 @@ function MenuDetail({ menu, settings }: { menu: Menu; settings: { target: number
           <div style={{ fontSize:9.5, fontWeight:700, letterSpacing:'.14em', textTransform:'uppercase', color:'var(--text-lt)', marginBottom:8 }}>Platform Online</div>
           <div style={{ display:'grid', gridTemplateColumns:'repeat(3,1fr)', gap:8 }}>
             {[
-              { name:'GoFood',     pct:settings.commission.gofood,     color:'#EF3E45' },
-              { name:'GrabFood',   pct:settings.commission.grabfood,   color:'#00B14F' },
-              { name:'ShopeeFood', pct:settings.commission.shopeefood, color:'#EE4D2D' },
+              { name:'GoFood',     pct:settings.commission.gofood,     fixedFee:settings.transactionFee.gofood,     color:'#EF3E45' },
+              { name:'GrabFood',   pct:settings.commission.grabfood,   fixedFee:settings.transactionFee.grabfood,   color:'#00B14F' },
+              { name:'ShopeeFood', pct:settings.commission.shopeefood, fixedFee:settings.transactionFee.shopeefood, color:'#EE4D2D' },
             ].map(p=>{
-              const c = calcPlatform(hargaJual, totalHpp, p.pct)
+              const c = calcPlatform(hargaJual, totalHpp, p.pct, p.fixedFee)
               const fcs = fcStyle(c.fcEfektif, settings.target)
               return (
                 <div key={p.name} style={{ background:'var(--surface3)', border:'1px solid var(--border)', borderRadius:'var(--r9)', padding:'10px 12px' }}>
-                  <div style={{ fontSize:10, fontWeight:700, color:p.color, marginBottom:8 }}>{p.name} <span style={{ color:'var(--text-lt)', fontWeight:400 }}>{p.pct}%</span></div>
+                  <div style={{ fontSize:10, fontWeight:700, color:p.color, marginBottom:8 }}>{p.name} <span style={{ color:'var(--text-lt)', fontWeight:400 }}>{p.pct}%{p.fixedFee ? ` + ${fmtRp(p.fixedFee)}` : ''}</span></div>
                   {[
                     ['Komisi', fmtRp(c.komisi), '#C0392B'],
                     ['Nett', fmtRp(c.nett), ''],
@@ -933,7 +933,7 @@ function exportStandardRecipe(item: Menu | Recipe, type: 'menu' | 'recipe') {
 }
 
 
-function exportMenuPdf(menu: Menu, settings: { target:number; overhead:number; labor:number; biayaLain:number; commission:{gofood:number;grabfood:number;shopeefood:number} }) {
+function exportMenuPdf(menu: Menu, settings: { target:number; overhead:number; labor:number; biayaLain:number; commission:{gofood:number;grabfood:number;shopeefood:number}; transactionFee:{gofood:number;grabfood:number;shopeefood:number} }) {
   const doc = new jsPDF()
   const hargaJual = menu.hargaJual || 0
   const totalHpp  = menu.totalHpp  || 0
@@ -1022,9 +1022,9 @@ function exportMenuPdf(menu: Menu, settings: { target:number; overhead:number; l
     startY:afterHpp+4,
     head:[['Platform','Komisi %','Potongan','Nett','Profit Nett','FC Efektif']],
     body:[
-      ['GoFood',     `${settings.commission.gofood}%`,     ...platformRow(hargaJual,totalHpp,settings.commission.gofood)],
-      ['GrabFood',   `${settings.commission.grabfood}%`,   ...platformRow(hargaJual,totalHpp,settings.commission.grabfood)],
-      ['ShopeeFood', `${settings.commission.shopeefood}%`, ...platformRow(hargaJual,totalHpp,settings.commission.shopeefood)],
+      ['GoFood',     `${settings.commission.gofood}% + Rp ${Math.round(settings.transactionFee.gofood).toLocaleString('id-ID')}`, ...platformRow(hargaJual,totalHpp,settings.commission.gofood,settings.transactionFee.gofood)],
+      ['GrabFood',   `${settings.commission.grabfood}%`,   ...platformRow(hargaJual,totalHpp,settings.commission.grabfood,settings.transactionFee.grabfood)],
+      ['ShopeeFood', `${settings.commission.shopeefood}%`, ...platformRow(hargaJual,totalHpp,settings.commission.shopeefood,settings.transactionFee.shopeefood)],
     ],
     headStyles:{fillColor:[26,122,53],textColor:255,fontSize:8,fontStyle:'bold'},
     bodyStyles:{fontSize:8.5},
@@ -1041,8 +1041,8 @@ function exportMenuPdf(menu: Menu, settings: { target:number; overhead:number; l
   toast.success('PDF berhasil diexport')
 }
 
-function platformRow(hargaJual: number, totalHpp: number, pct: number): string[] {
-  const komisi = hargaJual * pct / 100
+function platformRow(hargaJual: number, totalHpp: number, pct: number, fixedFee = 0): string[] {
+  const komisi = hargaJual * pct / 100 + fixedFee
   const nett   = hargaJual - komisi
   const profit = nett - totalHpp
   const fc     = nett > 0 ? totalHpp / nett * 100 : 0

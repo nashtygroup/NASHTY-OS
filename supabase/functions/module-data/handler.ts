@@ -6,6 +6,8 @@ import { objectBody, requiredString } from '../_shared/validation.ts';
 
 export type RpcClient = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }> };
 
+const MODULE_DATA_MAX_BYTES = 1024 * 1024;
+
 const CASHIER_ACTIONS = new Set([
   'crm.dashboard', 'crm.listCustomers', 'crm.saveCustomer', 'crm.listTransactions',
   'crm.recordTransaction', 'crm.listRewards', 'crm.listPointTransactions',
@@ -19,7 +21,7 @@ const ADMIN_ACTIONS = new Set([
   'cost.listMenus', 'cost.saveMenu', 'cost.deleteMenu', 'cost.listPriceHistory',
   'cost.getSettings', 'cost.saveSettings', 'cost.listCategories', 'cost.saveCategory', 'cost.deleteCategory',
   'backoffice.listUsers',
-  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory',
+  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory', 'backoffice.reorderCategories',
   'backoffice.saveProduct', 'backoffice.deleteProduct', 'backoffice.duplicateProduct',
   'backoffice.saveModifierGroup', 'backoffice.deleteModifierGroup', 'backoffice.saveModifierOption',
   'backoffice.deleteModifierOption', 'backoffice.assignProductModifier', 'backoffice.unassignProductModifier',
@@ -32,7 +34,7 @@ const MUTATION_ACTIONS = new Set([
   'cost.saveIngredient', 'cost.deleteIngredient', 'cost.adjustStock', 'cost.updateIngredientPrice',
   'cost.saveRecipe', 'cost.promoteRecipe', 'cost.deleteRecipe',
   'cost.saveMenu', 'cost.deleteMenu', 'cost.saveSettings', 'cost.saveCategory', 'cost.deleteCategory',
-  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory',
+  'backoffice.saveSettings', 'backoffice.saveCategory', 'backoffice.deleteCategory', 'backoffice.reorderCategories',
   'backoffice.saveProduct', 'backoffice.deleteProduct', 'backoffice.duplicateProduct',
   'backoffice.saveModifierGroup', 'backoffice.deleteModifierGroup', 'backoffice.saveModifierOption',
   'backoffice.deleteModifierOption', 'backoffice.assignProductModifier', 'backoffice.unassignProductModifier',
@@ -45,7 +47,7 @@ export function createModuleDataHandler(deps: { auth: AuthVerifier; service: Rpc
     if (request.method !== 'POST') throw new AppError('METHOD_NOT_ALLOWED', 'Only POST is allowed', 405);
     const user = await authenticateRequest(request, deps.auth);
     const staff = await authenticateStaffSession(request, deps.sessions, user.id);
-    const body = objectBody(await readJsonBody(request, 64 * 1024));
+    const body = objectBody(await readJsonBody(request, MODULE_DATA_MAX_BYTES));
     const action = requiredString(body, 'action', 3, 64);
     if (!ACTIONS.has(action)) throw new AppError('ACTION_INVALID', 'Module action is not allowed', 422);
     const payload = body.payload === undefined ? {} : objectBody(body.payload);
@@ -65,6 +67,7 @@ export function createModuleDataHandler(deps: { auth: AuthVerifier; service: Rpc
     const rpcName = action === 'backoffice.listActivityLogs'
       ? 'backoffice_activity_logs'
       : action === 'backoffice.listUsers' ? 'backoffice_team_users'
+      : action === 'backoffice.reorderCategories' ? 'backoffice_reorder_categories'
       : action.startsWith('cost.') ? 'cost_command'
       : action.startsWith('backoffice.') ? 'backoffice_command' : 'crm_cost_command';
     const { data, error } = await deps.service.rpc(rpcName, {

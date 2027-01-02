@@ -5,9 +5,9 @@ import toast from 'react-hot-toast'
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard':'Dashboard', '/menu':'Menu', '/recipe':'Recipe',
-  '/rnd':'R&D Recipe', '/bahan':'Products', '/riwayat':'Price Tracker', '/settings':'Settings',
+  '/rnd':'R&D Recipe', '/bahan':'Products', '/inventori':'Inventory', '/riwayat':'Price Tracker', '/settings':'Settings',
 }
-const MORE_ROUTES = ['/rnd', '/riwayat', '/settings']
+const MORE_ROUTES = ['/rnd', '/inventori', '/riwayat', '/settings']
 
 function NavItem({ to, label }: { to: string; label: string }) {
   return (
@@ -72,6 +72,7 @@ export default function AppShell() {
           <NavItem to="/rnd"       label="R&D Recipe"/>
           <div className="nav-section">Supply</div>
           <NavItem to="/bahan"     label="Products"/>
+          <NavItem to="/inventori" label="Inventory"/>
           <NavItem to="/riwayat"   label="Price Tracker"/>
           <div className="nav-section">System</div>
           <NavItem to="/settings"  label="Settings"/>
@@ -140,6 +141,7 @@ export default function AppShell() {
               <div style={{ display:'grid', gridTemplateColumns:'repeat(4,1fr)', gap:8, marginBottom:12 }}>
                 {[
                   { to:'/rnd',      label:'R&D',          icon:Icons.rnd },
+                  { to:'/inventori',label:'Inventory',    icon:Icons.bahan },
                   { to:'/riwayat',  label:'Price Tracker', icon:Icons.riwayat },
                   { to:'/settings', label:'Settings',      icon:Icons.settings },
                 ].map(item => (

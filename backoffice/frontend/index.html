@@ -34,7 +34,7 @@
       </div>
       <div class="sb-outlet" onclick="toast('Switch outlet')">
         <div>
-          <div class="sb-outlet-name">Galaxy Mall</div>
+          <div class="sb-outlet-name" data-active-outlet-name>Outlet</div>
           <div class="sb-outlet-sub">Outlet aktif</div>
         </div>
         <div class="sb-outlet-ico">⌄</div>
@@ -109,7 +109,14 @@
             <path d="M3 11V9a4 4 0 0 1 4-4h14" />
             <polyline points="7 23 3 19 7 15" />
             <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-          </svg></div>Pengaturan Struk
+          </svg></div>Struk Kasir
+      </div>
+      <div class="sb-item" onclick="nav('pos-kitchen-receipt',this)">
+        <div class="sb-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M6 2h12v20l-3-2-3 2-3-2-3 2V2z" />
+            <path d="M9 7h6M9 11h6M9 15h4" />
+          </svg></div>Struk Kitchen
       </div>
 
       <div class="sb-section">
@@ -129,7 +136,7 @@
             <line x1="18" y1="20" x2="18" y2="10" />
             <line x1="12" y1="20" x2="12" y2="4" />
             <line x1="6" y1="20" x2="6" y2="14" />
-          </svg></div>Alert Settings
+          </svg></div>KDS Settings
       </div>
       <div class="sb-item" onclick="nav('kds-analytics',this)">
         <div class="sb-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -188,6 +195,14 @@
           </svg></div>Laporan
         <span class="sb-item-badge badge-gn">Baru</span>
       </div>
+      <div class="sb-item" onclick="nav('transaction-history',this)">
+        <div class="sb-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v5h5" />
+            <path d="M3.05 13A9 9 0 1 0 6 5.3L3 8" />
+            <path d="M12 7v5l3 2" />
+          </svg></div>Riwayat
+      </div>
       <div class="sb-item" onclick="nav('customer-analytics',this)">
         <div class="sb-ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -240,7 +255,7 @@
         </div>
         <div class="tb-right">
           <button class="tb-btn" onclick="toggleDarkMode()"> Dark Mode</button>
-          <button class="tb-btn" onclick="nav('outlets',null)"> Galaxy Mall</button>
+          <button class="tb-btn" data-active-outlet-name onclick="nav('outlets',null)">Outlet</button>
           <div class="tb-profile-wrapper">
             <div class="tb-avatar" id="avatarBtn" onclick="document.getElementById('profileDropdown').classList.toggle('show')">AD</div>
             <div id="profileDropdown" class="profile-dropdown">
@@ -263,22 +278,24 @@
     <script src="/runtime-config.js"></script>
     <script src="/nashty-cloud.js"></script>
     <!-- Shared Authentication Handler (JWT from parent window) -->
-    <script src="../../shared/auth.js"></script>
+    <script src="../../shared/auth.js?v=20270101-client-fixes"></script>
     <script src="../../shared/real-printer.js"></script>
     <script src="../../shared/receipt-format.js"></script>
     
-    <script src="../../api-client-v2.js"></script>
-    <script src="js/utils.js"></script>
+    <script src="../../shared/payment-methods.js?v=20270101-client-fixes"></script>
+    <script src="../../api-client-v2.js?v=20270102-cashier-controls"></script>
+    <script src="js/utils.js?v=20270101-client-fixes"></script>
     <script src="js/nav.js"></script>
     <script src="js/data.js"></script>
     <script src="js/pages/dashboard.js"></script>
-    <script src="js/pages/menu.js"></script>
-    <script src="js/pages/pos.js"></script>
-    <script src="js/pages/kds.js"></script>
+    <script src="js/pages/menu.js?v=20270101-client-fixes"></script>
+    <script src="js/pages/pos.js?v=20270102-cashier-controls"></script>
+    <script src="js/pages/kds.js?v=20270101-client-fixes"></script>
     <script src="js/kds-auto-refresh.js"></script>
     <script src="js/dashboard-auto-refresh.js"></script>
     <script src="js/pages/team.js"></script>
-    <script src="js/pages/business.js"></script>
+    <script src="js/pages/business.js?v=20270101-client-fixes"></script>
+    <script src="js/pages/history.js"></script>
     <script src="js/pages/engineering.js"></script>
     <script src="js/pages/system.js"></script>
     <script>

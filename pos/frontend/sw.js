@@ -1,11 +1,11 @@
-const CACHE_NAME = 'nashty-pos-v11-history-encoding';
+const CACHE_NAME = 'nashty-pos-v24-cashier-controls';
 const ASSETS = [
   './',
   './index.html',
   './css/components.css',
-  './css/pos.css',
   './js/utils.js',
   './js/state.js',
+  './js/sync-manager.js',
   './js/printer.js',
   './js/auth.js',
   './js/app.js',
@@ -16,8 +16,9 @@ const ASSETS = [
   './js/history.js',
   '../shared/real-printer.js',
   '../shared/receipt-format.js',
+  '../shared/payment-methods.js',
   './manifest.json',
-  '../api-client.js'
+  '../api-client-v2.js'
 ];
 
 self.addEventListener('install', (e) => {
@@ -33,7 +34,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys().then((keys) => {
       return Promise.all(
-        keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k))
+        keys.filter(k => k.startsWith('nashty-pos-') && k !== CACHE_NAME).map(k => caches.delete(k))
       );
     })
   );
@@ -57,7 +58,7 @@ self.addEventListener('fetch', (e) => {
           });
           return res;
         })
-        .catch(() => caches.match(e.request))
+        .catch(() => caches.match(e.request, { ignoreSearch: true }))
     );
   }
 });

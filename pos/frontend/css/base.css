@@ -501,6 +501,11 @@ body:not(.day) .ldt-cell.b {
   font-weight: 700;
 }
 
+.ldt-cell.neg {
+  color: #dc2626;
+  font-weight: 700;
+}
+
 .ldt-cell.dim {
   color: #c0bcb8;
 }
@@ -533,6 +538,10 @@ body:not(.day) .ldt-cell.dim {
 
 .ldt-3 {
   grid-template-columns: 2fr 1fr 1fr;
+}
+
+.ldt-5 {
+  grid-template-columns: 1.2fr 0.7fr 1fr 1.6fr 1fr;
 }
 
 .ldt-2 {
@@ -568,6 +577,13 @@ body:not(.day) .lap-bo-note {
 .lap-topbar {
   justify-content: space-between;
   margin-bottom: 16px;
+}
+
+.lap-top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .lap-actions {
@@ -632,15 +648,85 @@ body:not(.day) .lap-bo-note {
   color: #fff;
 }
 
+.lap-settlement-list {
+  display: grid;
+  gap: 8px;
+}
+
+.lap-settlement-row {
+  width: 100%;
+  border: 1px solid var(--brd2);
+  border-radius: 8px;
+  background: var(--sf);
+  color: var(--txt);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: var(--fn);
+  text-align: left;
+  cursor: pointer;
+}
+
+.lap-settlement-row:hover {
+  border-color: var(--or);
+  background: var(--sf2);
+}
+
+.lap-settlement-row:focus-visible {
+  outline: 2px solid var(--or);
+  outline-offset: 2px;
+}
+
+.lap-settlement-row span {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.lap-settlement-row span:last-child {
+  text-align: right;
+}
+
+.lap-settlement-row b {
+  font-size: 13px;
+  color: var(--txt);
+}
+
+.lap-settlement-row small {
+  font-size: 11px;
+  color: var(--txt3);
+}
+
+.lap-empty-state {
+  border: 1px dashed var(--brd2);
+  border-radius: 8px;
+  color: var(--txt3);
+  padding: 24px 16px;
+  text-align: center;
+  font-size: 12px;
+}
+
 @media (max-width: 640px) {
   .lap-topbar {
     align-items: stretch;
   }
 
   .lap-topbar .lap-bo-note,
+  .lap-top-actions,
   .lap-topbar .lap-btn,
   .lap-actions .lap-btn {
     width: 100%;
+  }
+
+  .lap-settlement-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .lap-settlement-row span:last-child {
+    text-align: left;
   }
 }
 

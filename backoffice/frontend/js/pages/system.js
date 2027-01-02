@@ -75,7 +75,7 @@ PAGES.settings = async () => {
  <div class="card">
  <div class="card-h"><div class="card-t">Branding</div></div>
  <div class="card-b" style="display:flex;flex-direction:column;gap:14px">
- <div class="fld"><label>Nama Brand</label><input id="brandName" value="${settings.brandName}"></div>
+ <div class="fld"><label>Nama Brand</label><input id="brandName" value="${escHtml(settings.brandName)}"></div>
  <div class="fld"><label>Logo Brand</label>
  <div class="upload-zone" onclick="window.uploadLogo()">
  <div class="upload-zone-ico" style="margin-bottom:10px">
@@ -145,7 +145,7 @@ PAGES.actlogs = async () => {
  </div>
  </td>
  <td><span class="badge badge-gray">${l.entity_type || '-'}</span></td>
- <td style="font-size:12px;color:var(--txt3)">${l.description}</td>
+ <td style="font-size:12px;color:var(--txt3)">${escHtml(l.description)}</td>
  </tr>`).join('') : '<tr><td colspan="5" style="text-align:center;padding:20px;color:#999">Belum ada activity logs</td></tr>'}
  </tbody>
  </table></div>

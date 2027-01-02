@@ -21,9 +21,9 @@
           const t = !g.multi ? 'radio' : 'checkbox';
           optsHtml += '<label class="opts-choice' + (sel ? ' sel' : '') + '" style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:var(--sf2);border:1px solid ' + (sel ? 'rgba(228,84,12,.4)' : 'var(--brd)') + ';border-radius:9px;cursor:pointer;margin-bottom:5px;transition:all .1s">'
             + '<div style="display:flex;align-items:center;gap:10px">'
-            + '<input type="' + t + '" name="og-' + menuId + '-' + gi + '" value="' + chName + '" ' + (sel ? 'checked' : '') + ' data-price="' + chPrice + '" data-option-id="' + (ch.id || '') + '"'
+            + '<input type="' + t + '" name="og-' + menuId + '-' + gi + '" value="' + escHtml(chName) + '" ' + (sel ? 'checked' : '') + ' data-price="' + chPrice + '" data-option-id="' + (ch.id || '') + '"'
             + ' style="width:16px;height:16px;accent-color:var(--or);cursor:pointer">'
-            + '<span style="font-size:13px;font-weight:600;color:var(--txt)">' + chName + '</span>'
+            + '<span style="font-size:13px;font-weight:600;color:var(--txt)">' + escHtml(chName) + '</span>'
             + '</div>'
             + (chPrice > 0 ? '<span style="font-size:12px;font-weight:700;color:var(--or);font-family:var(--mo)">+' + fr(chPrice) + '</span>' : '')
             + '</label>';
@@ -45,7 +45,7 @@
             + '<div class="ao-check" style="width:18px;height:18px;border-radius:5px;border:1.5px solid var(--brd2);background:var(--sf3);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .12s">'
             + '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
             + '</div>'
-            + '<span style="font-size:13px;font-weight:600;color:var(--txt)">' + a.n + '</span>'
+            + '<span style="font-size:13px;font-weight:600;color:var(--txt)">' + escHtml(a.n) + '</span>'
             + '</div>'
             + '<span style="font-size:12px;font-weight:700;color:var(--gn);font-family:var(--mo);background:var(--gnL);border:1px solid rgba(34,197,94,.2);border-radius:7px;padding:3px 9px">+' + fr(a.p) + '</span>'
             + '</div>';
@@ -61,8 +61,8 @@
 
       const ov = document.createElement('div'); ov.className = 'ov'; ov.id = 'mo-opts';
       ov.innerHTML = '<div class="mo" style="width:380px"><div class="mo-h">'
-        + '<div><div class="mo-t">' + m.n + '</div>'
-        + '<div style="font-size:12px;color:var(--txt3);margin-top:2px">' + m.d + ' · <span style="color:var(--or);font-family:var(--mo)">' + fr(m.p) + '</span></div></div>'
+        + '<div><div class="mo-t">' + escHtml(m.n) + '</div>'
+        + '<div style="font-size:12px;color:var(--txt3);margin-top:2px">' + escHtml(m.d) + ' · <span style="color:var(--or);font-family:var(--mo)">' + fr(m.p) + '</span></div></div>'
         + '<div class="mo-x" onclick="document.getElementById(\'mo-opts\').remove()">'
         + '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>'
         + '</div></div>'
@@ -97,12 +97,11 @@
       el.style.background = isSel ? 'var(--gnL)' : 'var(--sf2)';
       const cb = el.querySelector('.ao-check');
       if (cb) { cb.style.background = isSel ? 'var(--gn)' : 'var(--sf3)'; cb.style.borderColor = isSel ? 'var(--gn)' : 'var(--brd2)'; }
-      const menuId = parseInt(el.id.split('-')[1]);
-      updateOptsTotal(menuId);
+      updateOptsTotal(el.id.slice(3, el.id.lastIndexOf('-')));
     }
 
     function updateOptsTotal(menuId) {
-      const m = MENU.find(x => x.id === menuId); if (!m) return;
+      const m = MENU.find(x => String(x.id) === String(menuId)); if (!m) return;
       let addonTotal = 0;
       document.querySelectorAll('#mo-opts .ao-sel').forEach(el => {
         addonTotal += parseInt(el.getAttribute('data-price') || '0');
@@ -136,7 +135,7 @@
       const selectedAddons = [];
       let addonPrice = 0;
       document.querySelectorAll('#mo-opts .ao-sel').forEach(el => {
-        const idx = parseInt(el.id.split('-')[2]);
+        const idx = parseInt(el.id.slice(el.id.lastIndexOf('-') + 1));
         if (m.addons && m.addons[idx]) {
           selectedAddons.push(m.addons[idx]);
           addonPrice += m.addons[idx].p;

@@ -265,9 +265,21 @@ describe('Cost supporting CRUD integration', () => {
   });
 
   it('persists Cost settings and category CRUD', async () => {
-    const settings = { overhead: 17, labor: 21, biayaLain: 2, target: 34, commission: { gofood: 20, grabfood: 25, shopeefood: 30 } };
+    const settings = {
+      overhead: 17,
+      labor: 21,
+      biayaLain: 2,
+      target: 34,
+      commission: { gofood: 20, grabfood: 20, shopeefood: 20 },
+      transactionFee: { gofood: 1000, grabfood: 0, shopeefood: 0 },
+      paymentFee: { qris: 0.7, debitBca: 0.15, debitNonBca: 1 },
+    };
     expect((await request(app).put('/api/costs/settings').send({ tenantId, settings })).status).toBe(200);
-    expect((await request(app).get('/api/costs/settings').query({ tenantId })).body.settings.overhead).toBe(17);
+    const savedSettings = (await request(app).get('/api/costs/settings').query({ tenantId })).body.settings;
+    expect(savedSettings.overhead).toBe(17);
+    expect(savedSettings.commission.grabfood).toBe(20);
+    expect(savedSettings.transactionFee.gofood).toBe(1000);
+    expect(savedSettings.paymentFee.debitBca).toBe(0.15);
 
     const created = await request(app).post('/api/costs/categories').send({ tenantId, grup: 'menu-test', nama: 'Test Category' });
     expect(created.status).toBe(201);

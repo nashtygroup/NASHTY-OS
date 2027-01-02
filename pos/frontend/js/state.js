@@ -31,96 +31,16 @@
     };
     function ico(n, c) { return ICO[n] ? ICO[n].replaceAll('CLR', c) : '<svg viewBox="0 0 24 24" fill="none" stroke="' + c + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>'; }
 
-    /* ── STAFF & LOGIN DATA ── */
-    const STAFF = [
-      { id: 'citra', name: 'Citra', role: 'Kasir', pin: '1111', color: '#E4540C' },
-      { id: 'budi', name: 'Budi', role: 'Kasir', pin: '1111', color: '#3B82F6' },
-      { id: 'ani', name: 'Ani', role: 'Kasir', pin: '1111', color: '#22C55E' },
-      { id: 'admin', name: 'Admin', role: 'Manager', pin: '1111', color: '#A855F7' },
-    ];
+    
+
+    /* ── PRODUCTION STATE ── */
+    const STAFF = [];
+    var CATS = [];
+    var MENU = [];
+    var HISTORY = [];
     let loginSel = null, loginPinArr = [], currentUser = null;
-
-    /* ── MENU DATA — 10 items per tab ── */
-    var CATS = [
-      { id: 'fav', label: 'Favorit', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B" stroke="#F59E0B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>', isFav: true },
-      { id: 'main', label: 'Makanan', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"/><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"/><line x1="6" y1="1" x2="6" y2="4"/><line x1="10" y1="1" x2="10" y2="4"/><line x1="14" y1="1" x2="14" y2="4"/></svg>' },
-      { id: 'bar', label: 'Minuman', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3h14l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 3z"/><line x1="3" y1="8" x2="21" y2="8"/></svg>' },
-      { id: 'snack', label: 'Camilan', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="2"/><line x1="8" y1="10" x2="8" y2="3"/><line x1="12" y1="10" x2="12" y2="2"/><line x1="16" y1="10" x2="16" y2="3"/></svg>' },
-      { id: 'dessert', label: 'Dessert', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a5 5 0 0 0-5 5c0 1.6.8 3 2 3.9V22l3-3 3 3V10.9c1.2-1 2-2.3 2-3.9a5 5 0 0 0-5-5z"/></svg>' },
-      { id: 'addon', label: 'Add On', svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>' },
-    ];
-    var MENU = [
-      // MAKANAN (10)
-      { id: 1, cat: 'main', n: 'Nasi Goreng Spesial', p: 35000, ico: 'rice', d: 'Telur mata sapi & kerupuk', opts: [{ label: 'Kepedasan', type: 'single', choices: ['Tidak Pedas', 'Pedas Sedang', 'Pedas Extra'] }], addons: [{ n: 'Extra Telur', p: 5000 }, { n: 'Extra Nasi', p: 6000 }, { n: 'Kerupuk', p: 3000 }] },
-      { id: 2, cat: 'main', n: 'Ayam Bakar Madu', p: 55000, ico: 'chicken', d: 'Bumbu kacang & lalapan', opts: [{ label: 'Level Pedas', type: 'single', choices: ['Original', 'Pedas Sedang', 'Pedas Extra'] }], addons: [{ n: 'Extra Sambal', p: 3000 }, { n: 'Lalapan', p: 4000 }, { n: 'Nasi Putih', p: 6000 }] },
-      { id: 3, cat: 'main', n: 'Rawon Spesial', p: 42000, ico: 'soup', d: 'Kluwek hitam, sapi empuk', opts: [{ label: 'Tambahan', type: 'multi', choices: ['Tambah Nasi', 'Telur Asin', 'Extra Sambal'] }] },
-      { id: 4, cat: 'main', n: 'Mie Goreng Jawa', p: 30000, ico: 'noodle', d: 'Pedas manis tradisional', sold: true },
-      { id: 5, cat: 'main', n: 'Sate Ayam 10pcs', p: 45000, ico: 'satay', d: 'Bumbu kacang + lontong', opts: [{ label: 'Bumbu', type: 'single', choices: ['Kacang', 'Kecap', 'Mix'] }], addons: [{ n: 'Extra Sate 5pcs', p: 22500 }, { n: 'Lontong', p: 5000 }] },
-      { id: 6, cat: 'main', n: 'Gado-Gado', p: 28000, ico: 'salad', d: 'Sayur segar + bumbu kacang' },
-      { id: 7, cat: 'main', n: 'Nasi Uduk Komplit', p: 38000, ico: 'rice', d: 'Lauk lengkap + emping', opts: [{ label: 'Kepedasan', type: 'single', choices: ['Biasa', 'Pedas'] }] },
-      { id: 8, cat: 'main', n: 'Sop Buntut', p: 65000, ico: 'soup', d: 'Kuah bening, buntut empuk', opts: [{ label: 'Tambahan', type: 'multi', choices: ['Extra Nasi', 'Extra Buntut'] }] },
-      { id: 9, cat: 'main', n: 'Pecel Lele', p: 32000, ico: 'fish', d: 'Lele goreng + sambal bawang' },
-      { id: 10, cat: 'main', n: 'Ayam Geprek', p: 38000, ico: 'chicken', d: 'Crispy + sambal bawang', opts: [{ label: 'Level', type: 'single', choices: ['Level 1', 'Level 2', 'Level 3'] }] },
-      // MINUMAN (10)
-      { id: 11, cat: 'bar', n: 'Es Teh Manis', p: 8000, ico: 'tea', d: 'Teh tubruk segar', opts: [{ label: 'Tingkat Manis', type: 'single', choices: ['Normal', 'Kurang Manis', 'Tanpa Gula'] }] },
-      { id: 12, cat: 'bar', n: 'Kopi Susu Aren', p: 22000, ico: 'coffee', d: 'Cold brew + oat milk', opts: [{ label: 'Suhu', type: 'single', choices: ['Dingin', 'Hangat'] }, { label: 'Ekstra', type: 'multi', choices: ['Extra Shot', 'Extra Aren'] }], addons: [{ n: 'Oat Milk Upgrade', p: 5000 }, { n: 'Extra Shot', p: 8000 }] },
-      { id: 13, cat: 'bar', n: 'Jus Alpukat', p: 18000, ico: 'juice', d: 'Alpukat segar + cokelat', opts: [{ label: 'Ukuran', type: 'single', choices: ['Regular', 'Large'] }] },
-      { id: 14, cat: 'bar', n: 'Matcha Latte', p: 25000, ico: 'matcha', d: 'Matcha premium grade', opts: [{ label: 'Suhu', type: 'single', choices: ['Dingin', 'Hangat'] }, { label: 'Susu', type: 'single', choices: ['Oat Milk', 'Full Cream'] }] },
-      { id: 15, cat: 'bar', n: 'Lemon Tea', p: 14000, ico: 'lemon', d: 'Segar & menyegarkan' },
-      { id: 16, cat: 'bar', n: 'Es Jeruk Peras', p: 12000, ico: 'juice', d: 'Jeruk segar, tanpa sirup' },
-      { id: 17, cat: 'bar', n: 'Kopi Americano', p: 18000, ico: 'coffee', d: 'Double shot espresso', opts: [{ label: 'Suhu', type: 'single', choices: ['Dingin', 'Hangat'] }] },
-      { id: 18, cat: 'bar', n: 'Susu Segar', p: 10000, ico: 'milk', d: 'Susu murni dingin' },
-      { id: 19, cat: 'bar', n: 'Air Mineral', p: 5000, ico: 'soda', d: 'Aqua 600ml' },
-      { id: 20, cat: 'bar', n: 'Es Kelapa Muda', p: 20000, ico: 'juice', d: 'Kelapa muda + jelly' },
-      // CAMILAN (10)
-      { id: 21, cat: 'snack', n: 'French Fries', p: 22000, ico: 'fries', d: 'Crispy + saus spesial', opts: [{ label: 'Saus', type: 'multi', choices: ['Tomat', 'Mayo', 'Keju'] }], addons: [{ n: 'Extra Saus', p: 3000 }, { n: 'Cheese Dip', p: 7000 }] },
-      { id: 22, cat: 'snack', n: 'Nugget Ayam', p: 25000, ico: 'nugget', d: 'Golden crispy 10 pcs', opts: [{ label: 'Saus', type: 'multi', choices: ['BBQ', 'Pedas', 'Mayo'] }] },
-      { id: 23, cat: 'snack', n: 'Pisang Goreng', p: 15000, ico: 'donut', d: 'Pisang kepok + keju' },
-      { id: 24, cat: 'snack', n: 'Tahu Crispy', p: 12000, ico: 'donut', d: 'Tahu bulat goreng renyah' },
-      { id: 25, cat: 'snack', n: 'Cireng Bumbu', p: 14000, ico: 'cracker', d: 'Aci goreng pedas manis', opts: [{ label: 'Level', type: 'single', choices: ['Biasa', 'Pedas'] }] },
-      { id: 26, cat: 'snack', n: 'Risoles Mayo', p: 13000, ico: 'bread', d: 'Kulit crepe + ayam + mayo' },
-      { id: 27, cat: 'snack', n: 'Keripik Singkong', p: 10000, ico: 'cracker', d: 'Renyah + bumbu balado' },
-      { id: 28, cat: 'snack', n: 'Onigiri', p: 18000, ico: 'rice', d: 'Nasi kepal isi tuna/salmon', opts: [{ label: 'Isi', type: 'single', choices: ['Tuna', 'Salmon', 'Ayam'] }] },
-      { id: 29, cat: 'snack', n: 'Tempe Mendoan', p: 10000, ico: 'cracker', d: 'Tempe tipis tepung gurih' },
-      { id: 30, cat: 'snack', n: 'Spring Roll', p: 20000, ico: 'bread', d: 'Lumpia goreng + saus asam manis' },
-      // DESSERT (10)
-      { id: 31, cat: 'dessert', n: 'Es Krim Cokelat', p: 18000, ico: 'icecream', d: 'Double scoop premium', opts: [{ label: 'Topping', type: 'multi', choices: ['Choco Chips', 'Oreo', 'Sprinkles'] }], addons: [{ n: 'Extra Scoop', p: 9000 }, { n: 'Waffle Cone', p: 6000 }] },
-      { id: 32, cat: 'dessert', n: 'Pudding Mangga', p: 15000, ico: 'pudding', d: 'Saus mangga alphonso' },
-      { id: 33, cat: 'dessert', n: 'Brownies Kukus', p: 20000, ico: 'cake', d: 'Cokelat lembut + moist' },
-      { id: 34, cat: 'dessert', n: 'Klepon', p: 12000, ico: 'donut', d: 'Bola gula merah + kelapa', sold: true },
-      { id: 35, cat: 'dessert', n: 'Tiramisu Cup', p: 28000, ico: 'cake', d: 'Mascarpone + espresso' },
-      { id: 36, cat: 'dessert', n: 'Crème Brûlée', p: 32000, ico: 'pudding', d: 'Vanilla custard + karamel' },
-      { id: 37, cat: 'dessert', n: 'Pancake Stack', p: 25000, ico: 'cake', d: '3 layer + maple syrup', opts: [{ label: 'Topping', type: 'multi', choices: ['Butter', 'Nutella', 'Fresh Berry'] }] },
-      { id: 38, cat: 'dessert', n: 'Mochi Ice Cream', p: 22000, ico: 'icecream', d: 'Isi es krim 3 pcs', opts: [{ label: 'Rasa', type: 'multi', choices: ['Vanila', 'Stroberi', 'Matcha'] }] },
-      { id: 39, cat: 'dessert', n: 'Es Campur', p: 16000, ico: 'icecream', d: 'Cincau + kolang-kaling' },
-      { id: 40, cat: 'dessert', n: 'Panna Cotta', p: 24000, ico: 'pudding', d: 'Saus raspberry segar' },
-      // ADD ON (10)
-      { id: 41, cat: 'addon', n: 'Extra Keju', p: 5000, ico: 'cheese', d: 'Cheddar leleh' },
-      { id: 42, cat: 'addon', n: 'Extra Saus Kacang', p: 4000, ico: 'sauce', d: 'Bumbu kacang special' },
-      { id: 43, cat: 'addon', n: 'Nasi Putih', p: 6000, ico: 'rice', d: 'Nasi pulen panas' },
-      { id: 44, cat: 'addon', n: 'Telur Ceplok', p: 7000, ico: 'egg', d: 'Mata sapi setengah matang' },
-      { id: 45, cat: 'addon', n: 'Kerupuk', p: 3000, ico: 'cracker', d: 'Kerupuk udang renyah' },
-      { id: 46, cat: 'addon', n: 'Teh Manis Hangat', p: 5000, ico: 'tea', d: 'Teh pendamping' },
-      { id: 47, cat: 'addon', n: 'Extra Sambal', p: 3000, ico: 'sauce', d: 'Sambal bajak spesial' },
-      { id: 48, cat: 'addon', n: 'Lalapan', p: 4000, ico: 'salad', d: 'Timun + kemangi + kol' },
-      { id: 49, cat: 'addon', n: 'Extra Nasi', p: 6000, ico: 'rice', d: 'Tambah nasi putih' },
-      { id: 50, cat: 'addon', n: 'Minuman Pendamping', p: 8000, ico: 'milk', d: 'Susu UHT / teh kotak' },
-    ];
-    var HISTORY = [
-      { id: 1, no: 'SNY-0187', table: 'T12', type: 'dine', cashier: 'Citra', time: '14:18', method: 'QRIS', status: 'done', sub: 129000, disc: 0, tax: 14190, svc: 6450, total: 149640, member: 'Ahmad Sudirman', items: [{ id: 1, n: 'Nasi Goreng Spesial', qty: 2, p: 35000, mods: ['Pedas Extra'] }, { id: 12, n: 'Kopi Susu Aren', qty: 1, p: 22000, mods: ['Dingin', 'Extra Shot'] }, { id: 21, n: 'French Fries', qty: 1, p: 22000, mods: ['Keju'] }] },
-      { id: 2, no: 'SNY-0186', table: 'TAKE', type: 'take', cashier: 'Budi', time: '14:05', method: 'Tunai', status: 'done', sub: 55000, disc: 0, tax: 6050, svc: 2750, total: 63800, member: null, items: [{ id: 2, n: 'Ayam Bakar Madu', qty: 1, p: 55000, mods: ['Original'] }] },
-      { id: 3, no: 'SNY-0185', table: 'T07', type: 'dine', cashier: 'Citra', time: '13:45', method: 'Debit', status: 'done', sub: 115000, disc: 10000, tax: 11550, svc: 5250, total: 121800, member: 'Rina Kusuma', items: [{ id: 3, n: 'Rawon Spesial', qty: 2, p: 42000, mods: ['Telur Asin'] }, { id: 11, n: 'Es Teh Manis', qty: 2, p: 8000, mods: ['Kurang Manis'] }] },
-      { id: 4, no: 'SNY-0184', table: 'T03', type: 'dine', cashier: 'Ani', time: '13:22', method: 'QRIS', status: 'voided', sub: 97000, disc: 0, tax: 10670, svc: 4850, total: 112520, member: null, voidBy: 'Manager', voidReason: 'Kesalahan input menu', items: [{ id: 5, n: 'Sate Ayam 10pcs', qty: 1, p: 45000, mods: ['Kacang'] }, { id: 32, n: 'Pudding Mangga', qty: 2, p: 15000, mods: [] }] },
-      { id: 5, no: 'SNY-0183', table: 'T15', type: 'dine', cashier: 'Budi', time: '13:10', method: 'Tunai', status: 'done', sub: 165000, disc: 0, tax: 18150, svc: 8250, total: 191400, member: 'Doni Prasetyo', items: [{ id: 2, n: 'Ayam Bakar Madu', qty: 2, p: 55000, mods: ['Pedas Sedang'] }, { id: 13, n: 'Jus Alpukat', qty: 2, p: 18000, mods: ['Large'] }] },
-      { id: 6, no: 'SNY-0182', table: 'TAKE', type: 'take', cashier: 'Citra', time: '12:58', method: 'Transfer', status: 'done', sub: 60000, disc: 5000, tax: 6050, svc: 2750, total: 63800, member: 'Siti Fatimah', items: [{ id: 14, n: 'Matcha Latte', qty: 1, p: 25000, mods: ['Dingin', 'Oat Milk'] }, { id: 22, n: 'Nugget Ayam', qty: 1, p: 25000, mods: ['BBQ'] }] },
-      { id: 8, no: 'SNY-0180', table: 'GoFood', type: 'gofood', cashier: 'Citra', time: '11:45', method: 'GoFood', status: 'done', sub: 80000, disc: 0, tax: 8800, svc: 4000, total: 92800, member: null, items: [{ id: 2, n: 'Ayam Bakar Madu', qty: 1, p: 55000, mods: ['Pedas Sedang'] }, { id: 11, n: 'Es Teh Manis', qty: 1, p: 8000, mods: [] }, { id: 43, n: 'Nasi Putih', qty: 1, p: 6000, mods: [] }] },
-      { id: 9, no: 'SNY-0179', table: 'GrabFood', type: 'grabfood', cashier: 'Budi', time: '11:22', method: 'GrabFood', status: 'done', sub: 55000, disc: 0, tax: 6050, svc: 2750, total: 63800, member: null, items: [{ id: 2, n: 'Ayam Bakar Madu', qty: 1, p: 55000, mods: ['Original'] }] },
-      { id: 10, no: 'SNY-0178', table: 'ShopeeFood', type: 'shopee', cashier: 'Ani', time: '10:58', method: 'ShopeeFood', status: 'done', sub: 70000, disc: 0, tax: 7700, svc: 3500, total: 81200, member: null, items: [{ id: 10, n: 'Ayam Geprek', qty: 1, p: 38000, mods: ['Level 2'] }, { id: 43, n: 'Nasi Putih', qty: 2, p: 6000, mods: [] }, { id: 11, n: 'Es Teh Manis', qty: 1, p: 8000, mods: ['Normal'] }] },
-      { id: 7, no: 'SNY-0181', table: 'T09', type: 'dine', cashier: 'Ani', time: '12:32', method: 'QRIS', status: 'voided', sub: 83000, disc: 0, tax: 9130, svc: 4150, total: 96280, member: null, voidBy: 'Manager', voidReason: 'Permintaan pelanggan', items: [{ id: 1, n: 'Nasi Goreng Spesial', qty: 1, p: 35000, mods: ['Tidak Pedas'] }, { id: 31, n: 'Es Krim Cokelat', qty: 1, p: 18000, mods: ['Oreo'] }, { id: 15, n: 'Lemon Tea', qty: 2, p: 14000, mods: [] }] },
-    ];
-
-    /* ── STATE ── */
-    let cart = [], curCat = 'main', discount = 0, curMember = null, curMemberPhone = null, orderType = 'dine', guestCount = 1;
+    let discountApproval = null; // { approvalId, maxAmount, managerName } for a discount above 20%
+    let cart = [], curCat = 'main', discount = 0, curMember = null, curMemberPhone = null, curMemberId = null, orderType = 'dine', guestCount = 1;
     let favorites = new Set();
     try {
       const savedFavs = localStorage.getItem('nashty_favorites');
@@ -128,18 +48,10 @@
     } catch (e) {}
     let selTxn = null, histFilter = 'all', histQ = '', voidArr = [], pmSel = 'cash', cashIn = '', lastPaidTxn = null, lastLaporanSummary = null;
     var REFUNDS = [];
-    let memInput = '', memMode = 'npd';
+    let memInput = '', memMode = 'npd', memSearchResults = [];
     const fr = n => 'Rp ' + n.toLocaleString('id-ID');
     const frS = n => 'Rp ' + n.toLocaleString('id-ID');
     const pad = n => String(n).padStart(2, '0');
-    const MEMBERS = { '08123456789': { name: 'Ahmad Sudirman', phone: '0812-3456-789', seg: 'vip', v: 34, sp: 3240000 }, '08578765432': { name: 'Rina Kusuma', phone: '0857-8765-432', seg: 'loyal', v: 16, sp: 1120000 }, '08781234567': { name: 'Doni Prasetyo', phone: '0878-1234-567', seg: 'regular', v: 5, sp: 345000 } };
-    if (window.NashtyCloud?.enabled) {
-      STAFF.length = 0;
-      CATS = [];
-      MENU = [];
-      HISTORY = [];
-      for (const phone of Object.keys(MEMBERS)) delete MEMBERS[phone];
-    }
     const SEG = { vip: ['s-vip', '⭐ VIP'], loyal: ['s-loy', 'Loyal'], regular: ['s-reg', 'Reguler'], new: ['s-new', 'Baru'] };
     function icoColor(cat) { if (cat === 'bar') return '#3B82F6'; if (cat === 'dessert') return '#A855F7'; if (cat === 'addon') return '#22C55E'; return '#E4540C'; }
 

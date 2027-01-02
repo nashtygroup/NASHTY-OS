@@ -8,6 +8,7 @@ export class SettingsService {
     const settings = query(`
       SELECT key, value, type FROM settings
       WHERE (tenant_id = ? AND outlet_id = ?) OR (tenant_id = ? AND outlet_id IS NULL)
+      ORDER BY CASE WHEN outlet_id IS NULL THEN 0 ELSE 1 END
     `, [tenantId, outletId, tenantId]) as any[];
 
     const settingsMap: Record<string, any> = {};

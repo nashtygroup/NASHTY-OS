@@ -16,12 +16,26 @@ const C = {
 export const SettingsService = {
   async get(): Promise<Settings> {
     const snap = await getDoc(doc(db, C.settings, 'global'))
-    return snap.exists() ? (snap.data() as Settings) : DEFAULT_SETTINGS
+    const stored = snap.exists() ? (snap.data() as Partial<Settings>) : {}
+    return {
+      ...DEFAULT_SETTINGS,
+      ...stored,
+      commission: { ...DEFAULT_SETTINGS.commission, ...(stored.commission || {}) },
+      transactionFee: { ...DEFAULT_SETTINGS.transactionFee, ...(stored.transactionFee || {}) },
+      paymentFee: { ...DEFAULT_SETTINGS.paymentFee, ...(stored.paymentFee || {}) },
+    }
   },
   subscribe(cb: (s: Settings) => void) {
-    return onSnapshot(doc(db, C.settings, 'global'), snap =>
-      cb(snap.exists() ? (snap.data() as Settings) : DEFAULT_SETTINGS)
-    )
+    return onSnapshot(doc(db, C.settings, 'global'), snap => {
+      const stored = snap.exists() ? (snap.data() as Partial<Settings>) : {}
+      cb({
+        ...DEFAULT_SETTINGS,
+        ...stored,
+        commission: { ...DEFAULT_SETTINGS.commission, ...(stored.commission || {}) },
+        transactionFee: { ...DEFAULT_SETTINGS.transactionFee, ...(stored.transactionFee || {}) },
+        paymentFee: { ...DEFAULT_SETTINGS.paymentFee, ...(stored.paymentFee || {}) },
+      })
+    })
   },
   async save(s: Settings) { await setDoc(doc(db, C.settings, 'global'), s) },
 }
@@ -180,12 +194,12 @@ async function cascadeRecalculate(bahanId: string, newHargaSatuan: number) {
     const foodCostPct  = hj > 0 ? totalHpp / hj * 100 : 0
     const margin       = hj - totalHpp
 
-    const gofoodPct     = hj > 0 ? Math.round((m.commission?.gofood?.komisi     || 0) / hj * 100) : 20
-    const grabfoodPct   = hj > 0 ? Math.round((m.commission?.grabfood?.komisi   || 0) / hj * 100) : 25
-    const shopeefoodPct = hj > 0 ? Math.round((m.commission?.shopeefood?.komisi || 0) / hj * 100) : 30
+    const gofoodPct     = DEFAULT_SETTINGS.commission.gofood
+    const grabfoodPct   = DEFAULT_SETTINGS.commission.grabfood
+    const shopeefoodPct = DEFAULT_SETTINGS.commission.shopeefood
 
-    const mkComm = (pct: number) => {
-      const komisi = hj * pct / 100
+    const mkComm = (pct: number, fixedFee = 0) => {
+      const komisi = hj * pct / 100 + fixedFee
       const nett   = hj - komisi
       const profit = nett - totalHpp
       return { komisi, nett, profit, fcEfektif: nett > 0 ? totalHpp / nett * 100 : 0 }
@@ -196,9 +210,9 @@ async function cascadeRecalculate(bahanId: string, newHargaSatuan: number) {
       hppBahan, overhead: newOverhead, labor: newLabor, biayaLain: newBiayaLain,
       totalHpp, foodCostPct, margin, suggested: m.suggested || 0,
       commission: {
-        gofood:     mkComm(gofoodPct),
-        grabfood:   mkComm(grabfoodPct),
-        shopeefood: mkComm(shopeefoodPct),
+        gofood:     mkComm(gofoodPct, DEFAULT_SETTINGS.transactionFee.gofood),
+        grabfood:   mkComm(grabfoodPct, DEFAULT_SETTINGS.transactionFee.grabfood),
+        shopeefood: mkComm(shopeefoodPct, DEFAULT_SETTINGS.transactionFee.shopeefood),
       },
       updatedAt: serverTimestamp(),
     })
@@ -224,12 +238,12 @@ export async function cascadeSettingsRecalculate(settings: { overhead:number; la
     const margin       = hj - totalHpp
     const suggested    = m.suggested || 0
 
-    const gofoodPct     = hj > 0 ? Math.round((m.commission?.gofood?.komisi     || 0) / hj * 100) : 20
-    const grabfoodPct   = hj > 0 ? Math.round((m.commission?.grabfood?.komisi   || 0) / hj * 100) : 25
-    const shopeefoodPct = hj > 0 ? Math.round((m.commission?.shopeefood?.komisi || 0) / hj * 100) : 30
+    const gofoodPct     = DEFAULT_SETTINGS.commission.gofood
+    const grabfoodPct   = DEFAULT_SETTINGS.commission.grabfood
+    const shopeefoodPct = DEFAULT_SETTINGS.commission.shopeefood
 
-    const mkComm = (pct: number) => {
-      const komisi = hj * pct / 100
+    const mkComm = (pct: number, fixedFee = 0) => {
+      const komisi = hj * pct / 100 + fixedFee
       const nett   = hj - komisi
       const profit = nett - totalHpp
       return { komisi, nett, profit, fcEfektif: nett > 0 ? totalHpp / nett * 100 : 0 }
@@ -239,9 +253,9 @@ export async function cascadeSettingsRecalculate(settings: { overhead:number; la
       overhead: newOverhead, labor: newLabor, biayaLain: newBiayaLain,
       totalHpp, foodCostPct, margin, suggested,
       commission: {
-        gofood:     mkComm(gofoodPct),
-        grabfood:   mkComm(grabfoodPct),
-        shopeefood: mkComm(shopeefoodPct),
+        gofood:     mkComm(gofoodPct, DEFAULT_SETTINGS.transactionFee.gofood),
+        grabfood:   mkComm(grabfoodPct, DEFAULT_SETTINGS.transactionFee.grabfood),
+        shopeefood: mkComm(shopeefoodPct, DEFAULT_SETTINGS.transactionFee.shopeefood),
       },
       updatedAt: serverTimestamp(),
     })

@@ -33,8 +33,9 @@ router.get('/sales', (req, res) => {
     const dailySales = FinancialCalculationService.getSalesBreakdown(tenantId as string, [whereClause, params]);
     const summary = FinancialCalculationService.getSalesSummary(tenantId as string, [whereClause, params]);
     const byOrderType = FinancialCalculationService.getSalesByOrderType(tenantId as string, [whereClause, params]);
+    const byPaymentMethod = FinancialCalculationService.getSalesByPaymentMethod(tenantId as string, [whereClause, params]);
 
-    res.json({ success: true, data: { summary, dailySales, byOrderType } });
+    res.json({ success: true, data: { summary, dailySales, byOrderType, byPaymentMethod } });
   } catch (error: any) {
     console.error('Sales report error:', error);
     res.status(500).json({ error: error.message });

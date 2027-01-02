@@ -2,18 +2,18 @@
   "workspaces": [
     "backoffice/backend"
   ],
-  "devDependencies": {
-    "@playwright/test": "^1.60.0",
-    "@types/supertest": "^7.2.0",
-    "esbuild": "^0.25.5",
-    "supabase": "^2.107.0",
-    "supertest": "^7.2.2",
-    "vitest": "^4.1.8",
-    "wrangler": "^4.103.0"
-  },
   "scripts": {
     "build": "node scripts/build-static.mjs",
     "test": "node --test scripts/*test.mjs",
+    "sync:firebase-customers": "tsx scripts/sync-firebase-customers-to-supabase.ts",
+    "sync:firebase-customers:dry-run": "tsx scripts/sync-firebase-customers-to-supabase.ts --dry-run",
+    "typecheck:sync": "tsc --noEmit -p tsconfig.json",
+    "test:firebase-transaction-poc": "tsx --test scripts/firebase-transaction-sync-poc.test.ts",
+    "test:crm-transaction-auto-sync": "tsx --test scripts/crm-transaction-auto-sync.test.ts",
+    "test:crm-transaction-sync-worker": "tsx --test scripts/crm-transaction-sync-worker-edge.test.ts",
+    "test:crm-transaction-sync-worker-schema": "node --test scripts/crm-transaction-sync-worker-schema.test.mjs",
+    "test:crm-transaction-auto-sync-schema": "node --test scripts/crm-transaction-auto-sync-schema.test.mjs",
+    "test:firebase-transaction-schema": "node --test scripts/firebase-transaction-sync-schema.test.mjs",
     "test:cutover": "node scripts/sqlite-cutover.mjs export shared/database/nashty.db migration-artifacts/sqlite-export.json && node scripts/sqlite-cutover.mjs import-sql migration-artifacts/sqlite-export.json migration-artifacts/import.sql",
     "test:static": "node --test scripts/build-static.test.mjs",
     "test:e2e": "npx playwright test --config=tests/playwright.config.ts",
@@ -21,6 +21,20 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.95.3",
+    "dotenv": "^17.2.3",
+    "firebase-admin": "^13.6.0",
     "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.60.0",
+    "@types/node": "^24.10.1",
+    "@types/supertest": "^7.2.0",
+    "esbuild": "^0.25.5",
+    "supabase": "^2.107.0",
+    "supertest": "^7.2.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.8",
+    "wrangler": "^4.103.0"
   }
 }

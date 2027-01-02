@@ -1,6 +1,6 @@
 # NASHTY OS Source of Truth and PRD
 
-Last updated: 2026-06-30
+Last updated: 2026-07-18
 
 This document is the project source of truth for product scope, architecture, migration state, and production readiness. Calculation details live in `docs/FINANCIAL_FORMULAS.md`; this file records what the system is and which boundaries must not drift.
 
@@ -9,8 +9,8 @@ This document is the project source of truth for product scope, architecture, mi
 NASHTY OS is a multi-module restaurant operating system:
 
 - Launcher: one entrypoint for staff to open operational modules.
-- POS: cashier PIN login, shift open/close, menu browsing, cart, guest count, payments, void/refund, receipt sharing, and real printer integration.
-- KDS: outlet-scoped kitchen queue with item/order status transitions and optimistic completion handling.
+- POS: cashier PIN login, shift open/close, menu browsing, cart, guest count, paid checkout, Open Bill save/settlement, void/refund, receipt sharing, and real printer integration.
+- KDS: outlet-scoped kitchen queue with item/order status transitions, optional KDS-off auto-completion, and optimistic completion handling.
 - Backoffice: dashboard, reports, menu/catalog, modifiers, outlets, users, POS settings, receipt settings, KDS settings, activity logs, CRM, and Cost operations.
 - CRM: customer profiles, POS-linked spending, points, rewards, reviews, and manual transactions.
 - Cost: ingredients, inventory logs, price history, recipe/menu costing, HPP, margin, platform-profit preview, and product cost sync.
@@ -29,13 +29,14 @@ Current production target is Cloudflare Workers/Pages Assets for static frontend
 |   `-- frontend/              Backoffice source UI.
 |-- pos/frontend/              POS source UI.
 |-- kds/frontend/              KDS source UI.
-|-- crm/frontend/              CRM source UI.
-|-- cost/frontend/             Cost source UI and assets.
+|-- crm/frontend/              CRM browser entrypoint; current runtime is bundled in index.html.
+|-- cost/frontend/             Deployable Cost PWA bundle copied into Cloudflare output.
+|-- docs/nashty-cost-main/     Cost source app used to rebuild the Cost bundle and parity fixtures.
 |-- shared/                    Shared module runtime, receipt formatter, printer adapter, and rollback DB.
 |-- browser/                   Supabase browser transport and Realtime facade.
 |-- cloudflare/                Headers, redirects, and Worker shell routing.
 |-- supabase/
-|   |-- migrations/            Authoritative PostgreSQL schema and RPC functions, currently through 0029.
+|   |-- migrations/            Authoritative PostgreSQL schema and RPC functions, currently through 0053.
 |   |-- functions/             Edge Functions and shared function kernel.
 |   `-- tests/                 SQL function tests.
 |-- scripts/                   Static build, migration, schema, security, and contract tests.
@@ -87,7 +88,7 @@ SUPABASE_SERVICE_ROLE_KEY=<configure-in-supabase>
 ALLOWED_ORIGINS=https://nashtydeploy.zaidanberkuliah.workers.dev
 ```
 
-Previously exposed Supabase/database/JWT credentials must be rotated before production activation.
+Previously exposed Supabase/database/JWT credentials must be rotated before production activation. The publishable key above is public runtime configuration used by `scripts/build-static.mjs`; do not paste service-role, database, JWT, or other server-only secret values into this document.
 
 ## 4. Architecture Decision
 
@@ -131,6 +132,7 @@ Operational credential note:
 
 - Current seeded/demo staff PIN for POS, KDS, Backoffice module unlocks, and manager approval is `1111` for every staff role.
 - Backoffice POS settings can set a numeric `voidPin`; cloud manager approval accepts the outlet `voidPin` before falling back to manager/owner staff approval.
+- Migration `0038` also provides a direct void command path that can validate the configured outlet `voidPin` for void/refund flows.
 - Older references to `1234`, `2345`, `3456`, `0000`, or `5678` are stale unless they are isolated test fixtures.
 
 ## 6. Product Requirements
@@ -142,8 +144,10 @@ Operational credential note:
 - Load active categories, products, modifiers, outlet settings, payment methods, and receipt settings.
 - Build cart with modifiers/add-ons, discounts, notes, order type, table/customer data, and dine-in guest count.
 - Create paid orders through an atomic command with idempotency key.
+- Create unpaid Open Bills without payment rows, keep them visible in history, settle them later through the `settle-open-bill` command, and block shift close while unsettled Open Bills remain.
 - Void/refund requires manager/owner approval or configured outlet void PIN.
 - Receipt printing uses shared formatter and separate client/kitchen printer slots.
+- Bluetooth printer slots attempt saved-device reconnection before asking the cashier to pair again.
 - Receipt sharing by WhatsApp/email is available after payment and from history.
 - Authenticated/cross-origin data must not be cached by the POS service worker.
 
@@ -153,6 +157,7 @@ Operational credential note:
 - Enforce status progression: `confirmed -> preparing -> ready -> completed`.
 - Invalid/backward transitions are rejected except by explicit approved recovery.
 - Completing an order updates item completion state and operational timing.
+- Backoffice KDS settings include a `kdsEnabled` toggle. When disabled, new POS orders are auto-completed for kitchen state and marked with `kds_auto_completed` so KDS analytics can exclude them from prep-time measurements.
 - Reconnect must refetch canonical queue state.
 
 ### Backoffice
@@ -167,28 +172,34 @@ Operational credential note:
 - POS orders sync customer spending/points during order creation.
 - Refunds and voids must update projected CRM spending using refund-adjusted POS net totals.
 - Loyalty/point changes must be auditable and atomic with orders/refunds when linked.
+- Firebase CRM customers are imported read-only into tenant-scoped Supabase `members`; the scheduled worker uses a private checkpoint, incremental cursor, and persistent quota backoff. Manual dry-run/write tooling remains available for controlled recovery.
 
 ### Cost
 
 - Manage ingredients, stock adjustments, price history, categories, recipes, menus, HPP, sale price, food cost, margin, and platform-profit preview.
 - Cost schema supports Firebase-parity fields, inventory logs, and menu/image metadata.
 - Cost menu sync updates `products.unit_price` and `products.cost_amount` when Cost owns menu pricing.
+- Cost settings include platform commission and transaction-fee defaults; these feed preview math and POS/Cost business-rule tests.
 - Price and recipe mutations must be tenant-scoped, audited, and command-driven.
+- The completed Cost Firestore migration preserves raw source documents, Firebase-to-Supabase ID mappings, cleanup evidence, and recipe-product links so reconciliation and rollback remain auditable.
 
 ## 7. Database Schema Summary
 
 Authoritative schema lives in `supabase/migrations/`.
 
-Current migration head: `0029_repair_shift_report_cash_formula.sql`.
+Current local migration head: `0053_firebase_customers_sync_quota_fix.sql`.
+
+MCP Supabase check on 2026-07-18 confirmed the linked live project at `https://oawpktqmwyjbsgmpziyx.supabase.co` has applied the local migration set through `0053_firebase_customers_sync_quota_fix`. Some live migration versions use deployment timestamps or omit the local numeric prefix; compare by migration name and behavior, not version string alone.
 
 Core tables:
 
 - Tenancy and access: `tenants`, `outlets`, `staff_profiles`, `terminal_devices`, `auth_security_config`, `staff_login_state`, `staff_sessions`, `staff_login_attempts`.
 - Catalog: `categories`, `products`, `modifier_groups`, `modifier_options`, `product_modifiers`, `settings`.
-- Operations: `shifts`, `shift_reports`, `orders`, `order_items`, `order_item_modifiers`, `payments`.
+- Operations: `shifts`, `shift_reports`, `orders`, `order_items`, `order_item_modifiers`, `payments`; new shifts are terminal-bound and POS orders require an active shift.
 - Ledgers/audit: `members`, `stock_movements`, `point_transactions`, `refunds`, `refund_items`, `refund_payments`, `manager_approvals`, `audit_events`, `command_idempotency`.
-- CRM: `crm_customers`, `crm_transactions`, `crm_rewards`, `crm_point_transactions`, `crm_reviews`.
-- Cost: `cost_ingredients`, `cost_recipes`, `cost_price_history`, `cost_inventory_logs`.
+- CRM: `crm_customers`, `crm_transactions`, `crm_rewards`, `crm_point_transactions`, `crm_reviews`, `crm_transaction_sync`, `firebase_customers_sync_state`.
+- Cost: `cost_ingredients`, `cost_recipes`, `cost_price_history`, `cost_inventory_logs`, `cost_recipe_products`.
+- Migration control/evidence: `migration_runs`, `raw_firebase_documents`, `firebase_id_mappings`, `cleanup_audit`.
 
 Schema constraints:
 
@@ -197,6 +208,11 @@ Schema constraints:
 - Rates use basis points or constrained numeric values.
 - `tenant_id` and often `outlet_id` are present on operational tables.
 - `orders.guest_count` is constrained to `0..99`.
+- `orders.payment_status='pending'` is the durable Open Bill state; Open Bills must not insert payments until settlement.
+- KDS auto-completed orders/items are marked with `kds_auto_completed` for reporting exclusions.
+- POS order creation requires an open shift for the same tenant, outlet, staff, and—when bound—terminal device; the shift row is locked before the order is inserted.
+- Shift history is outlet-scoped and capped at the latest seven closed shifts. It uses immutable `shift_reports` snapshots when available and labels legacy reconstructions explicitly.
+- Firebase customer sync state and migration evidence tables deny browser access; service-role workers/tooling own these paths.
 - RLS is enabled on exposed tables.
 - Sensitive tables use restrictive no-client-access policies and are reachable only through service-role command paths.
 - Direct writes to protected financial/stock/points/audit tables are denied.
@@ -268,10 +284,17 @@ Create order must run in one PostgreSQL transaction:
 6. Validate payment sum and change.
 7. Deduct stock.
 8. Add CRM points if applicable.
-9. Append immutable audit/outbox evidence.
-10. Commit once or roll back everything.
+9. For Open Bill, skip payment insertion only when the payload explicitly chooses the Open Bill path and the command validates that no payment rows are included.
+10. Append immutable audit/outbox evidence.
+11. Commit once or roll back everything.
 
 Void/refund must require manager/owner approval or configured void PIN, create immutable reversal records, restore stock/points exactly once when applicable, update CRM projected spending, and return the previous result on duplicate idempotency key.
+
+Open Bill settlement must run through the `settle-open-bill` Edge Function/RPC path, insert validated payment evidence, update `orders.payment_status` to `paid`, preserve idempotency, and remain blocked for voided/cancelled/already-settled orders.
+
+Paid POS member orders also enqueue Firebase CRM transaction sync evidence in `public.crm_transaction_sync`. The current automatic path is documented in `docs/CRM_TRANSACTION_AUTO_SYNC_REPORT.md`: order trigger -> outbox row -> Supabase cron -> `public.invoke_crm_transaction_sync_worker()` -> `crm-transaction-sync-worker` Edge Function -> create-only Firestore write to `transactions/pos_{order_id}`.
+
+Firebase CRM customer import is a separate, read-only source path documented in `README-sync.md`: Firestore `customers` read -> `firebase-customers-sync-worker` -> tenant-scoped upsert into `public.members`. It never writes to Firebase. Bootstrap pagination and incremental cursors live in `public.firebase_customers_sync_state`; HTTP 429 responses create a persistent cooldown before another Firebase read.
 
 Shift close must snapshot Z-report numbers once, with expected cash calculated as:
 
@@ -279,21 +302,57 @@ Shift close must snapshot Z-report numbers once, with expected cash calculated a
 expected_cash = opening_cash + cash_collected + remaining_petty_cash
 ```
 
-Migration `0029` repairs historical shift report cash variance rows to match that formula.
+Migration `0029` repairs historical shift report cash variance rows to match that formula. Later Open Bill work adds an extra shift-close guard: a shift cannot close while it still owns non-cancelled pending-payment Open Bills.
 
-## 10. Migration and Readiness Status
+## 10. Migration and Live Runtime Status
+
+MCP-verified on 2026-07-18:
+
+- Supabase project URL: `https://oawpktqmwyjbsgmpziyx.supabase.co`.
+- Applied migration set includes `0047_firebase_customers_sync_worker_schedule`, `0048_crm_transaction_reenqueue_resets_attempts`, `0049_shift_isolation_runtime_guard`, `0050_shift_history_read_rpc`, the `0051`/`0052` Cost migration-safety and numeric-precision changes, and `0053_firebase_customers_sync_quota_fix`.
+- Active JWT-protected Edge Functions: `create-order`, `kds-transition`, `manage-shift`, `manager-approval`, `module-data`, `reverse-order`, `staff-login`, and `settle-open-bill`.
+- Active internal Edge Functions: `crm-transaction-sync-worker` and `firebase-customers-sync-worker`. Both use `verify_jwt=false` and enforce the shared internal secret header for scheduler calls.
+- Active cron jobs: `crm-transaction-sync-worker-every-minute` runs every minute; `firebase-customers-sync-worker-every-five-minutes` runs every five minutes. The obsolete every-minute Firebase customer job is not active.
+- RLS is enabled on the listed public application tables in the linked project.
+
+Local migration files after `0029`:
+
+- `0030_staff_session_idle_timeout.sql`: staff session idle-timeout repair.
+- `0031_restore_cost_command_rpc_wrapper.sql` and `0034_restore_cost_parity_rpc.sql`: Cost RPC drift history and restored parity implementation.
+- `0032_allow_pos_discounts_without_approval.sql`: discount approval rule alignment.
+- `0033_tax_service_toggle_settings.sql`: POS tax/service setting toggles.
+- `0035_cost_price_history_audit_columns.sql`: Cost price audit metadata.
+- `0036_kds_enabled_order_autocomplete.sql` and `0037_kds_autocomplete_stats_marker.sql`: KDS-off order autocomplete and analytics marker.
+- `0038_void_order_with_pin_command.sql`: direct void command using configured `voidPin`.
+- `0039_transaction_fee_settings.sql`: transaction-fee setting defaults.
+- `0040_settle_open_bill_command.sql` and `0041_create_order_open_bill_support.sql`: Open Bill creation, settlement, and shift-close guard.
+- `0042_crm_transaction_sync.sql`: CRM transaction sync mapping/outbox table.
+- `0043_crm_transaction_auto_sync_outbox.sql`: automatic outbox enqueue for eligible paid POS member orders.
+- `0044_crm_transaction_sync_worker_schedule.sql`: Supabase cron and pg_net invocation for the worker.
+- `0045_crm_transaction_sync_claim_next_rpc.sql` and `0046_crm_transaction_sync_claim_next_setof.sql`: worker claim RPC refinements.
+- `0047_firebase_customers_sync_worker_schedule.sql`: initial scheduled Firebase customer-to-member worker.
+- `0048_crm_transaction_reenqueue_resets_attempts.sql`: resets retry state when an unsynced eligible order is re-enqueued.
+- `0049_shift_isolation_runtime_guard.sql`: active-shift requirement, terminal binding, row locking, and Open Bill close guard.
+- `0050_shift_history_read_rpc.sql`: authenticated, outlet-scoped last-seven shift history with snapshot/reconstruction status.
+- `0051_cost_firestore_migration_safety.sql` and `0052_cost_product_sync_numeric_precision.sql`: Cost migration evidence tables, recipe-product mapping, and HPP precision preservation.
+- `0053_firebase_customers_sync_quota_fix.sql`: private sync checkpoint, incremental cursor, persistent 429 cooldown, and five-minute schedule.
+
+## 11. Migration and Readiness Status
 
 Completed locally:
 
 - Deterministic Cloudflare artifact assembly.
 - Cloudflare headers/redirects and Worker shell routing.
-- PostgreSQL migrations through `0029`.
+- PostgreSQL migrations through `0053`, verified against the linked live project.
 - Edge Function kernel and command functions for auth, order creation, KDS transition, manager approval, reversal, shift management, and module data.
+- Open Bill Edge Function/RPC path for settlement.
 - Backoffice cloud command coverage for catalog/settings/outlets/users/modifiers/KDS production time.
-- POS cloud order payload normalization, guest count support, void PIN flow, receipt sharing, and printer slot tests.
-- KDS optimistic completion and status transition contract coverage.
-- CRM/Cost schema, command coverage, Firebase-parity Cost fields, product cost sync, and POS refund sync.
-- Source-based CRM/Cost modules are used by build and local routing.
+- POS cloud order payload normalization, guest count support, Open Bill support, void PIN flow, receipt sharing, and printer slot tests.
+- KDS optimistic completion, KDS-off auto-completion, and status transition contract coverage.
+- CRM/Cost schema, command coverage, Firebase-parity Cost fields, product cost sync, transaction-fee settings, POS refund sync, Firebase CRM transaction auto-sync, and read-only Firebase customer-to-member sync.
+- Shift isolation and last-seven closed-shift history are live; history prefers immutable snapshots and safely reconstructs legacy rows without a snapshot.
+- Cost Firestore migration completed successfully with 263 raw documents archived, 303 ID mappings, zero unresolved recipe/product references, and tenant-scoped rollback evidence. See `docs/COST_FIRESTORE_SUPABASE_MIGRATION_REPORT.md`.
+- CRM is currently shipped as a large bundled `crm/frontend/index.html`; Cost is shipped from the `cost/frontend` PWA bundle, with source/parity work retained in `docs/nashty-cost-main`.
 - Legacy duplicate `pos/backend` and `kds/backend` removed.
 
 Still blocked before production activation:
@@ -306,7 +365,7 @@ Still blocked before production activation:
 - Keep `shared/database/nashty.db` until owner-approved cutover and rollback window are complete.
 - Decide when to remove or archive `backoffice/backend` after cutover acceptance.
 
-## 11. Test Strategy
+## 12. Test Strategy
 
 Required gates:
 
@@ -319,12 +378,16 @@ Required gates:
 
 Current contract coverage includes auth, Edge kernel, command surfaces, schema/RLS, ledger immutability, order creation, KDS transition/completion, shifts, void PIN, printer/receipt formatting, CRM/Cost commands, cloud error surfaces, local financial parity, and static build output.
 
-## 12. Cleanup Report
+Newer focused coverage also includes Open Bill creation/history/settlement/shift-close blocking, terminal/shift isolation, shift-history RPC behavior, transaction-fee defaults, KDS enable/disable integration, KDS auto-complete analytics markers, Backoffice transaction-history UI, Bluetooth saved-printer reconnect, Cost migration safety/precision, CRM transaction auto-sync/re-enqueue, and Firebase customer cursor/quota-backoff tests.
+
+## 13. Cleanup Report
 
 Deleted or superseded:
 
 - Legacy docs and drafts were consolidated into this source-of-truth file.
-- Legacy generated CRM/Cost bundles were replaced by source modules.
+- Legacy duplicate/draft CRM/Cost bundles were consolidated into the current module entrypoints.
+- CRM has since been rebundled into `crm/frontend/index.html`; do not assume separate `crm/frontend/app.js` or `crm/frontend/styles.css` exist.
+- Cost deploy artifacts in `cost/frontend/assets/` are generated bundle outputs; update them from `docs/nashty-cost-main` source when rebuilding Cost.
 - Legacy duplicate `pos/backend/` and `kds/backend/` were removed.
 - One-off root checks/tests were superseded by `scripts/` and `tests/`.
 - Debug screenshots and visual QA artifacts are not architectural source, even if some are still present in the working tree for evidence.
@@ -337,11 +400,11 @@ Kept intentionally:
 - `backoffice/backend` as legacy local fallback and rollback runtime until owner-approved cutover is complete.
 - `docs/FINANCIAL_FORMULAS.md` as the canonical formula reference.
 
-## 13. Future Work
+## 14. Future Work
 
 1. Run and record live authenticated E2E on staging/production-like Supabase and Cloudflare.
 2. Rotate credentials and reset demo/imported staff PINs.
 3. Freeze SQLite, export/import/reconcile, and archive cutover evidence.
 4. Canary deploy the Cloudflare artifact.
-5. Monitor Edge errors, Realtime reconnects, RLS denials, shift reports, refunds, and financial totals.
+5. Monitor Edge errors, Realtime reconnects, RLS denials, shift reports, refunds, financial totals, Firebase sync cursors, and quota cooldowns.
 6. Remove or archive Express/SQLite runtime only after owner acceptance and rollback window.

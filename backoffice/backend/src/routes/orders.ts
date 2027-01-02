@@ -53,8 +53,18 @@ const CreateOrderSchema = z.object({
   serviceCharge: z.number().nonnegative('Service charge cannot be negative').optional().default(0),
   total: z.number().positive('Total must be positive'),
   paymentMethod: z.string().optional().nullable(),
-  payments: z.array(PaymentSchema).min(1, 'At least one payment is required'),
+  paymentStatus: z.enum(['pending', 'paid']).optional(),
+  payments: z.array(PaymentSchema).optional().default([]),
   notes: z.string().optional().nullable()
+}).superRefine((data, ctx) => {
+  const isOpenBill = data.paymentStatus === 'pending' || data.paymentMethod === 'openbill';
+  if (!isOpenBill && data.payments.length < 1) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['payments'],
+      message: 'At least one payment is required'
+    });
+  }
 });
 
 // Helper removed, using inline sequence generator in route
@@ -106,12 +116,14 @@ router.get('/', (req, res) => {
     const params: any[] = [tenantId];
 
     if (outletId) { sql += ' AND o.outlet_id = ?'; params.push(outletId); }
-    if (status) { sql += ' AND o.order_status = ?'; params.push(status); }
+    if (status === 'done') { sql += " AND o.payment_status = 'paid' AND o.order_status != 'cancelled'"; }
+    else if (status === 'open') { sql += " AND o.payment_status = 'pending' AND o.order_status != 'cancelled'"; }
+    else if (status) { sql += ' AND o.order_status = ?'; params.push(status); }
     if (kitchenStatus) { sql += ' AND o.kitchen_status = ?'; params.push(kitchenStatus); }
     if (dateFrom) { sql += " AND DATE(o.created_at, 'localtime') >= DATE(?)"; params.push(dateFrom); }
     if (dateTo) { sql += " AND DATE(o.created_at, 'localtime') <= DATE(?)"; params.push(dateTo); }
 
-    sql += ` ORDER BY o.created_at DESC LIMIT ? OFFSET ?`;
+    sql += ` ORDER BY CASE WHEN o.payment_status = 'pending' AND o.order_status != 'cancelled' THEN 0 ELSE 1 END, o.created_at DESC LIMIT ? OFFSET ?`;
     params.push(Number(limit), Number(offset));
 
     const orders = query(sql, params);
@@ -121,11 +133,13 @@ router.get('/', (req, res) => {
       order.items = query(`
         SELECT oi.id, oi.product_id, oi.product_name as name, oi.quantity,
                oi.unit_price, oi.subtotal, oi.notes, oi.kitchen_status as item_status,
+               p.production_time_minutes as production_time,
                (SELECT GROUP_CONCAT(modifier_option_name, ', ')
                 FROM order_item_modifiers WHERE order_item_id = oi.id) as modifier_names,
                (SELECT json_group_array(json_object('optionName', modifier_option_name, 'priceAdjustment', price_adjustment))
                 FROM order_item_modifiers WHERE order_item_id = oi.id) as modifiers
         FROM order_items oi
+        LEFT JOIN products p ON oi.product_id = p.id
         WHERE oi.order_id = ?
       `, [order.id]);
     }
@@ -181,6 +195,19 @@ router.patch('/:id/status', (req, res) => {
   } catch (error: any) {
     console.error('Update order status error:', error);
     res.status(400).json({ error: error.message });
+  }
+});
+
+// POST /api/orders/:id/settle — Settle an Open Bill
+router.post('/:id/settle', (req, res) => {
+  try {
+    const { id } = req.params;
+    const { method = 'tunai', amount, change = 0, platformRef = null } = req.body;
+    const order = OrderService.settleOpenBill(id, { method, amount, change, platformRef });
+    res.json({ success: true, order });
+  } catch (error: any) {
+    console.error('Settle open bill error:', error);
+    res.status(400).json({ success: false, error: error.message });
   }
 });
 
